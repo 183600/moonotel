@@ -146,6 +146,54 @@ test "traces_protocol_takes_precedence" {
 }
 
 ///|
+test "unrecognized_traces_compression_falls_back_to_generic" {
+  unset_otlp_env()
+  @env.set_env_var("OTEL_EXPORTER_OTLP_COMPRESSION", "gzip")
+  @env.set_env_var("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", "brotli")
+  let config = @otlp.OtlpHttpConfig::from_env()
+  unset_otlp_env()
+  assert_eq(config.compression, "gzip")
+}
+
+///|
+test "unrecognized_generic_compression_falls_back_to_none" {
+  unset_otlp_env()
+  @env.set_env_var("OTEL_EXPORTER_OTLP_COMPRESSION", "brotli")
+  let config = @otlp.OtlpHttpConfig::from_env()
+  unset_otlp_env()
+  assert_eq(config.compression, "none")
+}
+
+///|
+test "unrecognized_traces_protocol_falls_back_to_generic" {
+  unset_otlp_env()
+  @env.set_env_var("OTEL_EXPORTER_OTLP_PROTOCOL", "http/json")
+  @env.set_env_var("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "not-a-protocol")
+  let config = @otlp.OtlpHttpConfig::from_env()
+  unset_otlp_env()
+  assert_eq(config.protocol, "http/json")
+}
+
+///|
+test "unrecognized_generic_protocol_falls_back_to_default" {
+  unset_otlp_env()
+  @env.set_env_var("OTEL_EXPORTER_OTLP_PROTOCOL", "not-a-protocol")
+  let config = @otlp.OtlpHttpConfig::from_env()
+  unset_otlp_env()
+  assert_eq(config.protocol, "http/protobuf")
+}
+
+///|
+test "recognized_unsupported_traces_protocol_is_preserved" {
+  unset_otlp_env()
+  @env.set_env_var("OTEL_EXPORTER_OTLP_PROTOCOL", "http/json")
+  @env.set_env_var("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "grpc")
+  let config = @otlp.OtlpHttpConfig::from_env()
+  unset_otlp_env()
+  assert_eq(config.protocol, "grpc")
+}
+
+///|
 test "generic_protocol_is_used_when_traces_protocol_is_absent" {
   unset_otlp_env()
   @env.set_env_var("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")

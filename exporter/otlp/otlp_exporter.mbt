@@ -120,6 +120,29 @@ pub fn is_json_protocol(protocol : String) -> Bool {
   normalize_enum(protocol) == OTLP_HTTP_JSON_PROTOCOL
 }
 
+// Whether `value` is a compression value recognized by the OTLP exporter
+// specification. Unrecognized environment values are ignored, so the generic
+// setting (or the default) is used instead.
+
+///|
+fn is_recognized_compression(value : String) -> Bool {
+  let normalized = normalize_enum(value)
+  normalized == "none" || normalized == "gzip"
+}
+
+// Whether `value` is one of the protocol values defined by the OTLP
+// specification. `grpc` is recognized even though this HTTP-only exporter
+// rejects it at export time, so an explicit `grpc` setting is not silently
+// replaced by the generic value.
+
+///|
+fn is_recognized_protocol(value : String) -> Bool {
+  let normalized = normalize_enum(value)
+  normalized == "grpc" ||
+  normalized == OTLP_HTTP_PROTOBUF_PROTOCOL ||
+  normalized == OTLP_HTTP_JSON_PROTOCOL
+}
+
 // The protocol actually used for an export. A blank programmatic value falls
 // back to the OTLP default (`http/protobuf`), matching `OtlpHttpConfig::new`
 // and the environment-variable path even when the config was built directly.
@@ -599,17 +622,35 @@ fn parse_timeout_env(name : String) -> Int32? {
 }
 
 // The value of the signal-specific environment variable, falling back to its
-// generic counterpart. Both are treated like other OTLP enum values: absent
-// or blank means unset.
+// generic counterpart. Both are treated like other OTLP enum values: absent,
+// blank or unrecognized values are ignored, as required by the OpenTelemetry
+// environment variable specification.
 
 ///|
-fn signal_or_generic_env(
+fn signal_or_generic_enum(
   signal_name : String,
   generic_name : String,
+  is_recognized : (String) -> Bool,
 ) -> String? {
   match non_blank_env_value(signal_name) {
-    Some(value) => Some(value)
-    None => non_blank_env_value(generic_name)
+    Some(value) =>
+      if is_recognized(value) {
+        Some(value)
+      } else {
+        generic_enum_value(generic_name, is_recognized)
+      }
+    None => generic_enum_value(generic_name, is_recognized)
+  }
+}
+
+///|
+fn generic_enum_value(
+  name : String,
+  is_recognized : (String) -> Bool,
+) -> String? {
+  match non_blank_env_value(name) {
+    Some(value) => if is_recognized(value) { Some(value) } else { None }
+    None => None
   }
 }
 
@@ -634,7 +675,8 @@ fn signal_or_generic_timeout(
 // OTEL_EXPORTER_OTLP_PROTOCOL, OTEL_EXPORTER_OTLP_TRACES_PROTOCOL,
 // OTEL_EXPORTER_OTLP_TIMEOUT and OTEL_EXPORTER_OTLP_TRACES_TIMEOUT
 // (timeouts in milliseconds). Signal-specific variables take precedence over
-// their generic counterparts.
+// their generic counterparts. Unrecognized enum values are ignored, so the
+// generic variable (or the default) applies instead.
 
 ///|
 pub fn OtlpHttpConfig::from_env() -> OtlpHttpConfig {
@@ -662,11 +704,15 @@ pub fn OtlpHttpConfig::from_env() -> OtlpHttpConfig {
     }
     None => ()
   }
-  let compression = signal_or_generic_env(
-    "OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", "OTEL_EXPORTER_OTLP_COMPRESSION",
+  let compression = signal_or_generic_enum(
+    "OTEL_EXPORTER_OTLP_TRACES_COMPRESSION",
+    "OTEL_EXPORTER_OTLP_COMPRESSION",
+    fn(value) { is_recognized_compression(value) },
   ).unwrap_or("none")
-  let protocol = signal_or_generic_env(
-    "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "OTEL_EXPORTER_OTLP_PROTOCOL",
+  let protocol = signal_or_generic_enum(
+    "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
+    "OTEL_EXPORTER_OTLP_PROTOCOL",
+    fn(value) { is_recognized_protocol(value) },
   ).unwrap_or(OTLP_HTTP_PROTOBUF_PROTOCOL)
   let timeout_millis = match
     signal_or_generic_timeout(
