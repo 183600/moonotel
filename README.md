@@ -678,8 +678,8 @@ let result = @otlp_async.export_spans(config, finished_spans)
 | Variable | Meaning |
 | --- | --- |
 | `OTEL_EXPORTER_OTLP_HEADERS` | `key=value,key2=value2`; values are percent-decoded |
-| `OTEL_EXPORTER_OTLP_COMPRESSION` | `none` or `gzip`; any other value is rejected |
-| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` (default) or `http/json` |
+| `OTEL_EXPORTER_OTLP_COMPRESSION` | `none` or `gzip`; unrecognized values are ignored and fall back to the generic variable or default |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` (default) or `http/json`; unrecognized values are ignored, while the recognized but unsupported `grpc` is rejected at export |
 | `OTEL_EXPORTER_OTLP_TIMEOUT` | Milliseconds; the async exporter treats it as one overall export budget |
 | `OTEL_SERVICE_NAME` | Default `service.name` resource attribute |
 
