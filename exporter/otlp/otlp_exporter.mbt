@@ -1146,12 +1146,11 @@ fn shutdown_failure() -> @sdk.ExportResult {
   @sdk.ExportFailure("OTLP exporter is shut down")
 }
 
-// Encode and POST the given spans. HTTP 200 (including partial success) is a
-// success and is never retried; the response body is decoded so that a
-// `partial_success` is surfaced as an export failure. Retryable status codes
-// are retried up to `max_retries` times. Unsupported protocols and the gzip
-// compression setting are rejected at encode time; `http/json` bodies are
-// encoded with the OTLP JSON mapping.
+// Encode and POST the given spans. HTTP 200 is never retried, but the response
+// body is decoded so that a `partial_success` payload is surfaced as an export
+// failure. Retryable status codes are retried up to `max_retries` times.
+// Unsupported protocols and the gzip compression setting are rejected at encode
+// time; `http/json` bodies are encoded with the OTLP JSON mapping.
 
 ///|
 pub fn OtlpHttpExporter::export_spans_http(
