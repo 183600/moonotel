@@ -149,3 +149,23 @@ test "tracestate_update_drops_rightmost_entries_to_stay_within_512" {
   assert_eq(state.get("k1"), Some(length_limit_repeated('v', 97)))
   assert_eq(state.to_header().length(), 430)
 }
+
+///|
+test "inject_drops_a_malformed_context_tracestate_over_512" {
+  let header = length_limit_entry("bad key", 600)
+  assert_true(header.length() > 512)
+  let sc = @api.span_context(
+    @api.bytes_from_hex("4bf92f359d1e75b7618a2d1f3c4e5a6b").unwrap(),
+    @api.bytes_from_hex("00f067aa0ba902b7").unwrap(),
+    1,
+    tracestate=header,
+  )
+  let carrier = @propagation.TextMapCarrier::new()
+  carrier.set("tracestate", "stale=1")
+  @propagation.inject(sc, carrier)
+  assert_eq(carrier.get("tracestate"), None)
+  assert_eq(
+    carrier.get("traceparent"),
+    Some("00-4bf92f359d1e75b7618a2d1f3c4e5a6b-00f067aa0ba902b7-01"),
+  )
+}

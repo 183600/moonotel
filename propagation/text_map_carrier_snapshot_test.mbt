@@ -12,3 +12,11 @@ test "text_map_carrier_to_map_returns_a_copy" {
   assert_eq(carrier.get("a"), Some("1"))
   assert_eq(carrier.get("b"), None)
 }
+
+///|
+test "text_map_carrier_to_map_of_an_empty_carrier_is_empty" {
+  let carrier = @propagation.TextMapCarrier::new()
+  let exported = carrier.to_map()
+  assert_eq(exported.length(), 0)
+  assert_eq(exported.get("traceparent"), None)
+}
