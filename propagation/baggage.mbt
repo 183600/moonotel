@@ -578,14 +578,9 @@ fn parse_baggage_properties(
             is_ows_code(view.unsafe_get(value_start)) {
         value_start = value_start + 1
       }
-      let mut value_end = property_end
-      while value_end > value_start &&
-            is_ows_code(view.unsafe_get(value_end - 1)) {
-        value_end = value_end - 1
-      }
       if is_valid_baggage_key(key_view) {
         let (decoded, encoded_len) = percent_decode_view_with_length(
-          view.clamped_view(start=value_start, end=value_end),
+          view.clamped_view(start=value_start, end=property_end),
         )
         if encoded_len >= 0 {
           let key = key_view.to_owned()
