@@ -791,16 +791,14 @@ fn strip_url_userinfo(url : String) -> String {
   let authority_start = if url.has_prefix("//") {
     Some(2)
   } else {
-    match url.find("://") {
-      Some(index) =>
-        // A `://` sequence only introduces an authority after a valid scheme;
-        // otherwise it is part of a relative path and must be preserved.
-        if split_scheme(url) == "" {
-          None
-        } else {
-          Some(index + 3)
-        }
-      None => None
+    // A `://` sequence only introduces an authority when it follows a valid
+    // scheme. An authority-less absolute URI such as `http:/path` may contain
+    // `://` later in its path, query or fragment; that text is not userinfo.
+    let (_, scheme_end, has_authority) = parse_url_prefix(url)
+    if has_authority {
+      scheme_end
+    } else {
+      None
     }
   }
   let authority_start = match authority_start {
