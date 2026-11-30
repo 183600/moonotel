@@ -150,6 +150,39 @@ test "grouping updates a scope index after adding a new scope" {
 }
 
 ///|
+test "grouping adds a scope after building the scope index" {
+  let ra : Map[String, @sdk.AttributeValue] = Map([
+    ("service.name", @sdk.StringValue("a")),
+  ])
+  let rb : Map[String, @sdk.AttributeValue] = Map([
+    ("service.name", @sdk.StringValue("b")),
+  ])
+  let spans = [
+    grouping_test_span("a1", ra, "s1"),
+    grouping_test_span("a2", ra, "s2"),
+    grouping_test_span("b1", rb, "s1"),
+    grouping_test_span("a3", ra, "s1"),
+    grouping_test_span("a4", ra, "s3"),
+    grouping_test_span("a5", ra, "s3"),
+  ]
+  let groups = group_spans(spans)
+  assert_eq(groups.length(), 2)
+  let group_a = groups[0]
+  assert_eq(group_a.scopes.length(), 3)
+  assert_eq(group_a.scopes[0].scope_name, "s1")
+  assert_eq(group_a.scopes[0].spans.length(), 2)
+  assert_eq(group_a.scopes[0].spans[0].name, "a1")
+  assert_eq(group_a.scopes[0].spans[1].name, "a3")
+  assert_eq(group_a.scopes[1].scope_name, "s2")
+  assert_eq(group_a.scopes[1].spans.length(), 1)
+  assert_eq(group_a.scopes[1].spans[0].name, "a2")
+  assert_eq(group_a.scopes[2].scope_name, "s3")
+  assert_eq(group_a.scopes[2].spans.length(), 2)
+  assert_eq(group_a.scopes[2].spans[0].name, "a4")
+  assert_eq(group_a.scopes[2].spans[1].name, "a5")
+}
+
+///|
 fn resource_double_bits(resource : Map[String, @sdk.AttributeValue]) -> UInt64 {
   match resource.get("d") {
     Some(@sdk.DoubleValue(value)) => value.reinterpret_as_uint64()
