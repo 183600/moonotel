@@ -20,9 +20,9 @@ test "json_decode_rejects_malformed_nested_unknown_values" {
     body in [
       "{\"unknown\":[1,]}", "{\"unknown\":[1 2]}", "{\"unknown\":[1", "{\"unknown\":{\"a\":1,}}",
       "{\"unknown\":{\"a\" 1}}", "{\"unknown\":{\"a\":1", "{\"unknown\":tru}", "{\"unknown\":fals}",
-      "{\"unknown\":nul}", "{\"unknown\":.5}", "{\"unknown\":+1}", "{\"unknown\":01}",
-      "{\"unknown\":1.}", "{\"unknown\":\"\\x\"}", "{\"unknown\":\"\\u12\"}", "{\"unknown\":\"\\uZZZZ\"}",
-      "{\"unknown\":\"a\nb\"}",
+      "{\"unknown\":nul}", "{\"unknown\":t", "{\"unknown\":.5}", "{\"unknown\":+1}",
+      "{\"unknown\":01}", "{\"unknown\":1.}", "{\"unknown\":\"\\x\"}", "{\"unknown\":\"\\u12\"}",
+      "{\"unknown\":\"\\uZZZZ\"}", "{\"unknown\":\"a\nb\"}",
     ] {
     assert_false(decode_malformed_response_body(body).is_success())
   }
@@ -54,8 +54,8 @@ test "json_decode_rejects_malformed_unknown_objects" {
   for
     body in [
       "{\"unknown\":{\"a\":}}", "{\"unknown\":{\"a\":1 \"b\":2}}", "{\"unknown\":{\"a\":1]}}",
-      "{\"unknown\":{\"a\":1,", "{\"unknown\":[1,", "{\"unknown\":-}", "{\"unknown\": }",
-      "{\"partialSuccess\": ",
+      "{\"unknown\":{\"a\":1,", "{\"unknown\":[1,", "{\"unknown\":-}", "{\"unknown\":-",
+      "{\"unknown\": }", "{\"unknown\": ", "{\"partialSuccess\": ",
     ] {
     assert_false(decode_malformed_response_body(body).is_success())
   }
