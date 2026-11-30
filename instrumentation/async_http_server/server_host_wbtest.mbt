@@ -1,12 +1,25 @@
 // White-box tests for the IPv6 bracket stripping used by `server.address`.
 
 ///|
-test "parse_port_rejects_values_that_would_overflow" {
+test "parse_port_rejects_empty_and_overflowing_values" {
+  assert_eq(parse_port(""[:]), -1)
   assert_eq(parse_port("8080"[:]), 8080)
   assert_eq(parse_port("65535"[:]), 65535)
   assert_eq(parse_port("65536"[:]), -1)
   assert_eq(parse_port("4294967296"[:]), -1)
   assert_eq(parse_port("999999999999999999999"[:]), -1)
+}
+
+///|
+test "host_header_authority_strips_userinfo_and_rejects_a_trailing_at" {
+  assert_eq(
+    host_header_authority(
+      ows_header_map([("Host", "user:secret@example.com:9090")]),
+    ),
+    Some("example.com:9090"),
+  )
+  assert_eq(host_header_authority(ows_header_map([("Host", "user@")])), None)
+  assert_eq(host_header_authority(ows_header_map([])), None)
 }
 
 ///|
