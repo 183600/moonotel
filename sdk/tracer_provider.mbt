@@ -103,16 +103,51 @@ fn exporter_list_selected(
   }
 }
 
+// Whether `name` is a known `OTEL_TRACES_EXPORTER` value, including values
+// this SDK recognizes but does not install (for example `zipkin`).
+
+///|
+fn is_known_traces_exporter_name(name : StringView) -> Bool {
+  let name = name.trim().to_lower()
+  name == "otlp" ||
+  name == "zipkin" ||
+  name == "console" ||
+  name == "logging" ||
+  name == "none" ||
+  name == "otlp/stdout"
+}
+
+// Whether a non-empty exporter list contains any recognized name. Unknown
+// values are ignored, so a list made only of unknown names behaves like an
+// unset variable.
+
+///|
+fn traces_exporter_list_has_known_name(value : String) -> Bool {
+  for item in value.split(",") {
+    if is_known_traces_exporter_name(item) {
+      return true
+    }
+  }
+  false
+}
+
 // Whether `OTEL_TRACES_EXPORTER` requests the exporter named `name`
 // (`otlp`, `console`, ...). The variable holds a comma-separated list that is
-// matched case-insensitively; an unset or blank variable selects the default
-// `otlp` exporter, and `none` anywhere in the list disables every exporter.
+// matched case-insensitively; an unset, blank or fully unrecognized variable
+// selects the default `otlp` exporter, and `none` anywhere in the list
+// disables every exporter.
 
 ///|
 pub fn traces_exporter_enabled(name : String) -> Bool {
   match @env.get_env_var("OTEL_TRACES_EXPORTER") {
     None => exporter_list_selected([||], name, true)
-    Some(value) => exporter_list_selected(value.split(","), name, true)
+    Some(value) =>
+      if traces_exporter_list_has_known_name(value) {
+        exporter_list_selected(value.split(","), name, true)
+      } else {
+        // Ignore a setting that contains no known exporter name.
+        exporter_list_selected([||], name, true)
+      }
   }
 }
 

@@ -370,6 +370,8 @@ facade 提供进程级 provider 的安装、获取、强制 flush 和关闭。`s
 - 选择 OTLP 但未提供 transport 时，回退到 console exporter（除非已选择
   console），避免 span 静默丢失；
 - 选择 `none` 时不安装 exporter；
+- `OTEL_TRACES_EXPORTER` 中的未知名称被忽略；列表全部为未知名称时按未设置
+  处理，使用默认 `otlp`；
 - `OTEL_SDK_DISABLED=true` 时不创建 exporter 或 processor，因为 provider 不会
   记录 span；
 - 显式 headers 按名称大小写不敏感地覆盖环境 headers，其余环境 headers 保留；

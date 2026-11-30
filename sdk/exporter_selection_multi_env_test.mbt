@@ -44,6 +44,22 @@ test "traces_exporter_enabled_defaults_to_otlp" {
 }
 
 ///|
+test "traces_exporter_enabled_ignores_unknown_names" {
+  @env.set_env_var("OTEL_TRACES_EXPORTER", "jaeger")
+  assert_true(@sdk.traces_exporter_enabled("otlp"))
+  assert_false(@sdk.traces_exporter_enabled("console"))
+  @env.set_env_var("OTEL_TRACES_EXPORTER", "jaeger,unknown")
+  assert_true(@sdk.traces_exporter_enabled("otlp"))
+  @env.set_env_var("OTEL_TRACES_EXPORTER", "jaeger,zipkin")
+  assert_false(@sdk.traces_exporter_enabled("otlp"))
+  assert_true(@sdk.traces_exporter_enabled("zipkin"))
+  @env.set_env_var("OTEL_TRACES_EXPORTER", "jaeger,none")
+  assert_false(@sdk.traces_exporter_enabled("otlp"))
+  assert_false(@sdk.traces_exporter_enabled("console"))
+  @env.unset_env_var("OTEL_TRACES_EXPORTER")
+}
+
+///|
 test "traces_exporter_disabled_detects_none_inside_a_list" {
   @env.set_env_var("OTEL_TRACES_EXPORTER", "console,none")
   assert_true(@sdk.traces_exporter_disabled())
