@@ -45,3 +45,18 @@ test "json_encoder_preserves_negative_zero_doubles" {
   // The document remains valid JSON.
   let _ = parse_json_text(text)
 }
+
+///|
+test "json_encoder_writes_negative_int_attributes_as_signed_decimal_strings" {
+  let base = json_test_span()
+  let attributes = base.attributes.copy()
+  attributes.set("negative", @sdk.IntValue(-42L))
+  attributes.set("large_negative", @sdk.IntValue(-9223372036854775807L))
+  let span : @sdk.SpanData = { ..base, attributes, }
+  let text = @utf8.decode_lossy(@otlp.encode_trace_request_json([span]))
+  // Protobuf JSON encodes signed int64 values as decimal strings.
+  assert_true(text.contains("\"intValue\":\"-42\""))
+  assert_true(text.contains("\"intValue\":\"-9223372036854775807\""))
+  // The document remains valid JSON.
+  let _ = parse_json_text(text)
+}
