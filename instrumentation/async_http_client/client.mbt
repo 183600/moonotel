@@ -208,6 +208,70 @@ fn parse_url_scheme(url : String) -> (String, Int32?) {
   }
 }
 
+// Parse a valid URI scheme followed by a single `:` that does not introduce
+// an authority. The scheme is lower-cased. A schemeless `host:port` spelling
+// such as `localhost:8080` or an unparsable port keeps its existing authority
+// meaning: only a colon followed by `/`, `?`, `#` or the end of the string is
+// treated as an authority-less URI scheme separator.
+//
+// `http:/path`, `https:?q` and `http:` are absolute URIs without an authority,
+// not host names. Recognizing the scheme keeps `url.scheme`/`url.path` correct
+// while `server.address`/`server.port` remain absent because there is no
+// authority.
+
+///|
+fn parse_scheme_without_authority(url : String) -> (String, Int32?) {
+  let colon = match url.find(":") {
+    Some(index) => index
+    None => return ("", None)
+  }
+  if colon == 0 || !is_alpha(url.unsafe_get(0).unsafe_to_char()) {
+    return ("", None)
+  }
+  let after = colon + 1
+  if after < url.length() {
+    let code = url.unsafe_get(after).to_int()
+    if code != 0x2F && code != 0x3F && code != 0x23 {
+      return ("", None)
+    }
+    if code == 0x2F &&
+      after + 1 < url.length() &&
+      url.unsafe_get(after + 1).to_int() == 0x2F {
+      return ("", None)
+    }
+  }
+  let sb = StringBuilder(capacity=colon)
+  let mut i = 0
+  while i < colon {
+    let c = url.unsafe_get(i).unsafe_to_char()
+    if !is_scheme_char(c) {
+      return ("", None)
+    }
+    sb.write_char(ascii_to_lower(c))
+    i = i + 1
+  }
+  (sb.to_string(), Some(after))
+}
+
+// Split a URL prefix into its lower-cased scheme, the index just past the
+// scheme separator, and whether the separator introduced an authority
+// (`scheme://authority`). A scheme followed by a bare colon has no authority.
+
+///|
+fn parse_url_prefix(url : String) -> (String, Int32?, Bool) {
+  let (scheme, scheme_end) = parse_url_scheme(url)
+  match scheme_end {
+    Some(index) => (scheme, Some(index), true)
+    None => {
+      let (scheme, colon_end) = parse_scheme_without_authority(url)
+      match colon_end {
+        Some(index) => (scheme, Some(index), false)
+        None => ("", None, false)
+      }
+    }
+  }
+}
+
 // The authority of an absolute URL ends at the first `/` (path), `?` (query)
 // or `#` (fragment), or at the end of the string.
 
@@ -269,11 +333,15 @@ fn split_url_path_query(url : String) -> (String, String) {
     let after_authority = url[2:]
     after_authority[find_authority_end(after_authority):]
   } else {
-    match parse_url_scheme(url).1 {
-      Some(index) => {
-        let after_scheme = url[index:]
-        after_scheme[find_authority_end(after_scheme):]
-      }
+    let (_, scheme_end, has_authority) = parse_url_prefix(url)
+    match scheme_end {
+      Some(index) =>
+        if has_authority {
+          let after_scheme = url[index:]
+          after_scheme[find_authority_end(after_scheme):]
+        } else {
+          url[index:]
+        }
       None => url[:]
     }
   }
@@ -637,9 +705,10 @@ fn split_url_host_port(
 
 ///|
 fn split_url_parts(url : String) -> (String, String, Int32) {
-  let (scheme, scheme_end) = parse_url_scheme(url)
+  let (scheme, scheme_end, has_authority) = parse_url_prefix(url)
   let after_scheme = match scheme_end {
-    Some(index) => url[index:]
+    // A scheme followed by a bare colon has no authority.
+    Some(index) => if has_authority { url[index:] } else { "" }
     // A network-path reference (`//authority/path`) has an authority even
     // though it has no scheme. Treat it like an absolute URL after its scheme
     // so that `split_url` reports the same host/port as `url.full` and

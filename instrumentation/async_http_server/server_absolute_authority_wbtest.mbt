@@ -57,3 +57,14 @@ test "absolute_target_authority_absent_for_origin_form" {
   assert_eq(absolute_target_authority("http://"), None)
   assert_eq(absolute_target_authority("https:///items"), None)
 }
+
+///|
+test "absolute_target_scheme_handles_authority_less_uris" {
+  assert_true(is_absolute_target("http:/items"))
+  assert_true(is_absolute_target("https:/items"))
+  assert_false(is_absolute_target("ftp:/items"))
+  assert_false(is_absolute_target("example.com:443"))
+  assert_eq(request_target_scheme("https:/items"), "https")
+  assert_eq(request_target_scheme("ftp:/items"), "ftp")
+  assert_eq(request_target_scheme("example.com:443"), "http")
+}

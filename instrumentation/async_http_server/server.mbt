@@ -301,22 +301,62 @@ fn absolute_target_scheme_end(path : String) -> Int32? {
   None
 }
 
+// End of a valid absolute-URI scheme followed by a single `:` with no
+// authority separator. The colon must be followed by `/`, `?`, `#` or the end
+// of the target, so a schemeless `host:port` spelling (including an
+// unparsable port) keeps its existing origin-form meaning.
+
+///|
+fn absolute_target_scheme_colon_end(path : String) -> Int32? {
+  let len = path.length()
+  if len == 0 || !is_scheme_start(path.unsafe_get(0).to_int()) {
+    return None
+  }
+  let mut i = 1
+  while i < len {
+    let code = path.unsafe_get(i).to_int()
+    if code == 0x3A {
+      let after = i + 1
+      if after < len {
+        let next = path.unsafe_get(after).to_int()
+        if next != 0x2F && next != 0x3F && next != 0x23 {
+          return None
+        }
+        if next == 0x2F &&
+          after + 1 < len &&
+          path.unsafe_get(after + 1).to_int() == 0x2F {
+          return None
+        }
+      }
+      return Some(after)
+    }
+    if !is_scheme_char(code) {
+      return None
+    }
+    i = i + 1
+  }
+  None
+}
+
 ///|
 fn split_path_query(path : String) -> (String, String) {
-  let scheme_end = absolute_target_scheme_end(path)
-  let mut rest : StringView = match scheme_end {
-    Some(index) => path[index:]
-    None => path[:]
-  }
-  if scheme_end is Some(_) {
-    let mut authority_end = 0
-    while authority_end < rest.length() &&
-          rest.unsafe_get(authority_end).to_int() != 0x2F &&
-          rest.unsafe_get(authority_end).to_int() != 0x3F &&
-          rest.unsafe_get(authority_end).to_int() != 0x23 {
-      authority_end = authority_end + 1
+  let rest : StringView = match absolute_target_scheme_end(path) {
+    Some(index) => {
+      let after_scheme = path[index:]
+      let mut authority_end = 0
+      while authority_end < after_scheme.length() &&
+            after_scheme.unsafe_get(authority_end).to_int() != 0x2F &&
+            after_scheme.unsafe_get(authority_end).to_int() != 0x3F &&
+            after_scheme.unsafe_get(authority_end).to_int() != 0x23 {
+        authority_end = authority_end + 1
+      }
+      after_scheme[authority_end:]
     }
-    rest = rest[authority_end:]
+    None =>
+      match absolute_target_scheme_colon_end(path) {
+        Some(index) => path[index:]
+        None => path[:]
+      }
   }
   // A fragment is not part of the request target components: drop it before
   // looking for the query separator.
@@ -368,7 +408,11 @@ fn http_absolute_target_scheme_end(path : String) -> Int32? {
 fn request_target_scheme(path : String) -> String {
   match absolute_target_scheme_end(path) {
     Some(end) => path[:end - 3].to_lower().to_owned()
-    None => "http"
+    None =>
+      match absolute_target_scheme_colon_end(path) {
+        Some(end) => path[:end - 1].to_lower().to_owned()
+        None => "http"
+      }
   }
 }
 
@@ -451,7 +495,17 @@ fn absolute_target_authority(path : String) -> String? {
 
 ///|
 fn is_absolute_target(path : String) -> Bool {
-  http_absolute_target_scheme_end(path) is Some(_)
+  if http_absolute_target_scheme_end(path) is Some(_) {
+    true
+  } else {
+    match absolute_target_scheme_colon_end(path) {
+      Some(end) => {
+        let scheme = path[:end - 1].to_lower()
+        scheme == "http" || scheme == "https"
+      }
+      None => false
+    }
+  }
 }
 
 ///|

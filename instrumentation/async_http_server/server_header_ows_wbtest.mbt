@@ -101,3 +101,19 @@ test "request_body_size ignores content-length for a blank transfer-encoding" {
   ])
   assert_eq(request_body_size(headers), None)
 }
+
+///|
+test "record_host_attributes ignores host for an authority-less absolute target" {
+  for path in ["http:/path", "https:/path", "http:?q=1", "http:"] {
+    let (span, exporter) = host_attribute_span()
+    record_host_attributes(
+      span,
+      ows_header_map([("Host", "external.example.com")]),
+      path,
+    )
+    span.end()
+    let data = exporter.exported_spans()[0]
+    assert_eq(data.attributes.get(@sdk.SERVER_ADDRESS), None)
+    assert_eq(data.attributes.get(@sdk.SERVER_PORT), None)
+  }
+}

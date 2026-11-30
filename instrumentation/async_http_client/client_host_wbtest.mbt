@@ -178,3 +178,31 @@ test "initial_client_attributes omits malformed ipv6 authorities" {
     assert_eq(attributes.get(@sdk.SERVER_PORT), None)
   }
 }
+
+///|
+test "split_url_handles_absolute_uris_without_authority" {
+  assert_eq(split_url("http:/items?q=1"), ("", 80))
+  assert_eq(split_url("https:/items"), ("", 443))
+  assert_eq(split_url("ftp:/items"), ("", -1))
+  // Schemeless `host:port` spellings keep their authority meaning.
+  assert_eq(split_url("localhost:8080/items"), ("localhost", 8080))
+  assert_eq(split_url("example.com:8080/items"), ("example.com", 8080))
+  assert_eq(
+    split_url("example.com:not-a-port/items"),
+    ("example.com", -1),
+  )
+}
+
+///|
+test "initial_client_attributes_handles_absolute_uris_without_authority" {
+  let attributes = initial_client_attributes(
+    "https:/items?q=1#frag",
+    @http.RequestMethod::Get,
+    0,
+  )
+  assert_eq(attributes.get(@sdk.URL_SCHEME), Some(@sdk.StringValue("https")))
+  assert_eq(attributes.get(@sdk.URL_PATH), Some(@sdk.StringValue("/items")))
+  assert_eq(attributes.get(@sdk.URL_QUERY), Some(@sdk.StringValue("q=1")))
+  assert_eq(attributes.get(@sdk.SERVER_ADDRESS), None)
+  assert_eq(attributes.get(@sdk.SERVER_PORT), None)
+}
