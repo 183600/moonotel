@@ -210,6 +210,7 @@ async test "handler exceptions are recorded and end the span" {
           raise HandlerBoom("boom")
         },
         tracer~,
+        allow_failure=true,
       )
     }
     let outcome = try {
