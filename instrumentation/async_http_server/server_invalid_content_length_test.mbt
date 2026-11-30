@@ -57,3 +57,29 @@ async test "server drops content-length on a 204 response" {
     assert_false(response.to_lower().contains("content-length"))
   }
 }
+
+///|
+async test "server drops an overflowing response content-length" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg(no_wait=true) <| () => {
+      @async_http_server.run_server_on(server, call => {
+        call.respond(200, body="ok", headers={
+          "Content-Length": "99999999999999999999",
+        })
+      })
+    }
+    let connection = @socket.Tcp::connect(
+      @socket.Addr::parse("127.0.0.1:\{port}"),
+    )
+    connection.write(
+      "GET /overflow HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+    )
+    let response = @async.with_timeout(5000, () => connection.read_all().text())
+    connection.close()
+    assert_true(response.contains("200 OK"))
+    assert_false(response.to_lower().contains("content-length"))
+    assert_true(response.to_lower().contains("transfer-encoding: chunked"))
+  }
+}
