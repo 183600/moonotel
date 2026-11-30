@@ -457,7 +457,9 @@ OTLP 编码器为 protobuf 和 JSON 各自实现，响应解析器分别处理�
 ### 6.4 生命周期
 
 exporter 是单次使用的 sink。`OtlpHttpExporter` 在 `shutdown()` 后拒绝所有批次
-（包括空批次）；异步 span exporter 关闭队列。shutdown 开始后不再派发
+（包括空批次）；异步 span exporter 关闭队列。异步 span exporter 的队列以 batch
+为单位（默认 256，可用 `max_queue_size` 调整），队列满时丢弃最旧 batch 并计入
+`dropped_batches()`，发送失败计入 `export_failures()`。shutdown 开始后不再派发
 `on_start` / `on_end`，包括在回调内部触发 shutdown 的重入场景。
 
 ### 6.5 同步与异步 exporter 对比

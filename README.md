@@ -314,6 +314,14 @@ is merged into the environment headers; otherwise the standard
 `install_global=false` when several providers coexist in one process, or when
 a test must not disturb the process-wide provider.
 
+The async exporter's queue holds batches, not individual spans. `max_queue_size`
+sets its capacity (default 256; values below 1 are treated as 1). When the
+queue is full the oldest queued batch is discarded and counted by
+`dropped_batches()`, while failed sends are counted by `export_failures()`.
+This queue is separate from the `BatchSpanProcessor` queue configured through
+`batch` or the `OTEL_BSP_*` variables, which is used only when
+`use_batch=true`.
+
 ## Examples
 
 The `examples/` directory contains runnable end-to-end demos:
