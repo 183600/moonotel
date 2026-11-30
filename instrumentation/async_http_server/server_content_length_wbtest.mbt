@@ -15,10 +15,7 @@ test "parse_content_length rejects values above the Int64 range" {
 
 ///|
 test "wire_response_headers rejects content-length the transport rejects" {
-  for
-    value in [
-      "+5", "-5", "1_0", "0x5", "", " 5 5 ",
-    ] {
+  for value in ["+5", "-5", "1_0", "0x5", "", " 5 5 "] {
     let headers : @http.Headers = Map([
       (@http.CaseInsensitiveString("Content-Length"), value),
     ])
@@ -43,7 +40,10 @@ test "wire_response_headers accepts transport content-length grammar" {
       (@http.CaseInsensitiveString("Content-Length"), value),
     ])
     let wire = wire_response_headers(headers, @http.Get, 200, true)
-    assert_eq(wire.get(@http.CaseInsensitiveString("content-length")), Some(value))
+    assert_eq(
+      wire.get(@http.CaseInsensitiveString("content-length")),
+      Some(value),
+    )
     assert_eq(wire.get(@http.CaseInsensitiveString("transfer-encoding")), None)
   }
 }
@@ -135,9 +135,7 @@ async test "respond drops content-length values rejected by the transport" {
       let port = server.addr.port()
       group.spawn_bg(no_wait=true) <| () => {
         run_server_on(server, call => {
-          let headers : Map[String, String] = Map([
-            ("Content-Length", value),
-          ])
+          let headers : Map[String, String] = Map([("Content-Length", value)])
           call.respond(200, body~, headers~)
         })
       }

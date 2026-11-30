@@ -223,11 +223,7 @@ fn size_limit_label(
 
 ///|
 pub fn request_size_limit_failure(limit : Int32) -> @sdk.ExportResult {
-  let label = size_limit_label(
-    limit,
-    OTLP_DEFAULT_MAX_REQUEST_SIZE,
-    "64 MiB",
-  )
+  let label = size_limit_label(limit, OTLP_DEFAULT_MAX_REQUEST_SIZE, "64 MiB")
   @sdk.ExportFailure("OTLP request body exceeds the " + label + " limit")
 }
 
@@ -391,7 +387,7 @@ pub fn OtlpHttpConfig::with_endpoint_override(
   endpoint? : String,
 ) -> OtlpHttpConfig {
   match non_blank_trimmed(endpoint.unwrap_or("")) {
-    Some(value) => { ..self, endpoint: value, traces_endpoint: None }
+    Some(value) => { ..self, endpoint: value, traces_endpoint: None, }
     None => self
   }
 }

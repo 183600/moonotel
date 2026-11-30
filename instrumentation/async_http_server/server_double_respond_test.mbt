@@ -30,9 +30,9 @@ fn double_respond_tracer(
 ) -> (@sdk.Tracer, DoubleRespondExporter) {
   let exporter : DoubleRespondExporter = { spans: Ref([]), }
   let processor : &@sdk.SpanProcessor = @sdk.SimpleSpanProcessor::new(exporter)
-  let provider = @sdk.TracerProviderSdk::new(
-    service_name="double-respond-test",
-  ).with_span_processor(processor)
+  let provider = @sdk.TracerProviderSdk::new(service_name="double-respond-test").with_span_processor(
+    processor,
+  )
   (provider.get_tracer(scope), exporter)
 }
 

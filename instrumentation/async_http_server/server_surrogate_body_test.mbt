@@ -124,9 +124,7 @@ async test "server keeps a well-formed pair after an unpaired surrogate" {
         tracer~,
       )
     }
-    let (response, body) = @http.get(
-      "http://127.0.0.1:\{port}/surrogate-pair",
-    )
+    let (response, body) = @http.get("http://127.0.0.1:\{port}/surrogate-pair")
     assert_eq(response.code, 200)
     assert_eq(body.text(), replacement + emoji)
     @async.sleep(50)

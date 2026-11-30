@@ -132,10 +132,7 @@ pub fn SpanContext::with_remote(
   self : SpanContext,
   is_remote : Bool,
 ) -> SpanContext {
-  {
-    ..self.copy(),
-    is_remote: is_remote && self.has_live_ids(),
-  }
+  { ..self.copy(), is_remote: is_remote && self.has_live_ids(), }
 }
 
 // Check if SpanContext is valid. The construction-time flag is snapshotted so
