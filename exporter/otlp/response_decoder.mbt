@@ -55,9 +55,6 @@ fn read_response_varint(data : BytesView, offset : Int32) -> (UInt64, Int32)? {
   while pos < length {
     // SAFETY: `pos < length` is checked by the loop condition.
     let byte = data.unsafe_get(pos).to_int() & 0xFF
-    if shift >= 64 {
-      return None
-    }
     if shift == 63 && byte > 1 {
       // The tenth byte only has room for bit 63; anything above it (or a
       // continuation that would make the varint longer) overflows 64 bits.

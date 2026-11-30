@@ -100,3 +100,22 @@ test "decode_export_response_skips_unknown_fixed32_fields" {
 test "decode_export_response_rejects_truncated_fixed32_fields" {
   assert_false(@otlp.decode_export_response(b"\x0D\x01\x02").is_success())
 }
+
+///|
+test "decode_export_response_accepts_the_maximum_ten_byte_varint" {
+  // Unknown varint field whose value is 2^64 - 1. The tenth byte may only
+  // carry the highest bit, so the value is complete and must be skipped.
+  let result = @otlp.decode_export_response(
+    b"\x08\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01",
+  )
+  assert_true(result.is_success())
+}
+
+///|
+test "decode_export_response_rejects_a_varint_above_64_bits" {
+  // The tenth byte contributes bits above bit 63 and is not representable.
+  let result = @otlp.decode_export_response(
+    b"\x08\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02",
+  )
+  assert_false(result.is_success())
+}
