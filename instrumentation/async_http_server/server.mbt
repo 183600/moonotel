@@ -1135,10 +1135,15 @@ fn parse_forwarded_port(text : StringView) -> Int32 {
 // Parse a `Forwarded#for` / `X-Forwarded-For` node identifier into the client
 // address and, when present, its port. Only IP literals are accepted: RFC 7239
 // also allows obfuscated identifiers and `unknown`, which cannot populate
-// `client.address`.
+// `client.address`. `allow_unbracketed_ipv6` keeps the de-facto
+// `X-Forwarded-For` leniency while the standardized `Forwarded` header can
+// enforce RFC 7239's bracketed IPv6 form.
 
 ///|
-fn parse_forwarded_node(value : String) -> (String, Int32?)? {
+fn parse_forwarded_node_with_options(
+  value : String,
+  allow_unbracketed_ipv6 : Bool,
+) -> (String, Int32?)? {
   let value = trim_header_ows(value[:])
   if value.length() == 0 {
     return None
@@ -1183,8 +1188,12 @@ fn parse_forwarded_node(value : String) -> (String, Int32?)? {
       i = i + 1
     }
     if colons > 1 {
-      // A bare IPv6 literal without a port is common in X-Forwarded-For. An
-      // IPv6 address with a port must use the bracketed form handled above.
+      // A bare IPv6 literal without a port is common in X-Forwarded-For, but
+      // RFC 7239 requires IPv6 literals in `Forwarded#for` to be bracketed.
+      // An IPv6 address with a port must use the bracketed form handled above.
+      if !allow_unbracketed_ipv6 {
+        return None
+      }
       let address = value.to_owned()
       if !is_forwarded_ip_literal(value) {
         return None
@@ -1218,6 +1227,21 @@ fn parse_forwarded_node(value : String) -> (String, Int32?)? {
   }
 }
 
+// A de-facto `X-Forwarded-For` node, where bare IPv6 is common.
+
+///|
+fn parse_forwarded_node(value : String) -> (String, Int32?)? {
+  parse_forwarded_node_with_options(value, true)
+}
+
+// A standardized `Forwarded#for` node, where RFC 7239 requires bracketed
+// IPv6 literals.
+
+///|
+fn parse_forwarded_for_node(value : String) -> (String, Int32?)? {
+  parse_forwarded_node_with_options(value, false)
+}
+
 ///|
 fn x_forwarded_for(
   headers : Map[@http.CaseInsensitiveString, String],
@@ -1246,7 +1270,7 @@ fn effective_forwarded_client(
         // `X-Forwarded-For` fallback instead of trusting a client-supplied
         // value.
         match value {
-          Some(value) => parse_forwarded_node(value)
+          Some(value) => parse_forwarded_for_node(value)
           None => None
         }
       } else {

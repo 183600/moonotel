@@ -307,6 +307,39 @@ test "effective_forwarded_client_falls_back_to_x_forwarded_for" {
 }
 
 ///|
+test "effective_forwarded_client_rejects_unbracketed_ipv6_in_forwarded" {
+  for value in ["2001:db8::1", "\"2001:db8::1\"", "2001:db8::1:4711"] {
+    assert_eq(
+      effective_forwarded_client(
+        ows_header_map([("Forwarded", "for=" + value)]),
+      ),
+      None,
+    )
+  }
+  // A malformed standardized value is authoritative: it suppresses the
+  // de-facto fallback, which the client could have supplied.
+  assert_eq(
+    effective_forwarded_client(
+      ows_header_map([
+        ("Forwarded", "for=2001:db8::1"),
+        ("X-Forwarded-For", "10.0.0.1"),
+      ]),
+    ),
+    None,
+  )
+}
+
+///|
+test "effective_forwarded_client_accepts_unbracketed_ipv6_in_x_forwarded_for" {
+  assert_eq(
+    effective_forwarded_client(
+      ows_header_map([("X-Forwarded-For", "2001:db8::1, 10.0.0.1")]),
+    ),
+    Some(("2001:db8::1", None)),
+  )
+}
+
+///|
 test "record_host_attributes_uses_forwarded_host_and_proto" {
   let (span, exporter) = host_attribute_span()
   record_host_attributes(

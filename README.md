@@ -588,9 +588,10 @@ an absolute-form request target and otherwise to `http`.
 `client.address` / `client.port` prefer the original
 client in `Forwarded#for` / `X-Forwarded-For` when it contains an IP literal,
 while `network.peer.address` / `network.peer.port` always describe the
-immediate TCP peer. Malformed forwarded values are ignored. Deployments should
-strip these headers from untrusted clients if the proxy does not overwrite
-them.
+immediate TCP peer. The standardized `Forwarded#for` requires bracketed IPv6
+literals, while the de-facto `X-Forwarded-For` also accepts bare IPv6.
+Malformed forwarded values are ignored. Deployments should strip these headers
+from untrusted clients if the proxy does not overwrite them.
 
 - `set_route` records `http.route` and renames the span to `METHOD route`; an
   empty or blank route is ignored because no route was matched.
