@@ -1057,6 +1057,22 @@ fn is_usable_content_length(value : String) -> Bool {
   }
 }
 
+// Parse a response `Content-Length` value for `http.response.body.size`. The
+// same digit-only grammar as request framing applies, and the value must fit
+// in a non-negative `Int32`.
+
+///|
+fn declared_response_body_size(value : String) -> Int32? {
+  if !is_usable_content_length(value) {
+    return None
+  }
+  match
+    (Some(@string.parse_int64(value.trim(), radix=10)) catch { _ => None }) {
+    Some(size) if size >= 0L && size <= 2147483647L => Some(size.to_int())
+    _ => None
+  }
+}
+
 // Reconstruct the request headers that the async HTTP transport writes. The
 // transport filters invalid names, strips CR/LF from values, writes a usable
 // `Content-Length`, drops `Transfer-Encoding` and adds `Accept-Encoding` and
@@ -1504,15 +1520,7 @@ pub async fn request(
       if decoded_size > 0 {
         let declared : Int32? = match
           response.headers.get(@http.CaseInsensitiveString("content-length")) {
-          Some(value) =>
-            match
-              (Some(@string.parse_int64(value.trim(), radix=10)) catch {
-                _ => None
-              }) {
-              Some(size) if size >= 0L && size <= 2147483647L =>
-                Some(size.to_int())
-              _ => None
-            }
+          Some(value) => declared_response_body_size(value)
           None => None
         }
         let encoded = match
