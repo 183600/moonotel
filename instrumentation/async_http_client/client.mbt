@@ -1098,12 +1098,13 @@ fn wire_request_headers(
     let lower = name.to_lower()
     if lower == "content-length" {
       // A usable caller-supplied length selects fixed-length framing and is
-      // forwarded per request. Unusable values are ignored above, so the
-      // transport falls back to chunked framing.
-      let value = sanitize_wire_header_value(value)
+      // forwarded per request. Usability is decided before CR/LF
+      // sanitization, matching `request_framing_headers`: a value such as
+      // `5\r\n6` is rejected by the transport even though stripping the CR/LF
+      // would leave digits.
       if is_usable_content_length(value) {
         has_content_length = true
-        out.set(key, value)
+        out.set(key, sanitize_wire_header_value(value))
       }
       continue
     }

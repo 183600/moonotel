@@ -104,3 +104,28 @@ test "is_valid_http_header_name_rejects_empty_names" {
   assert_false(is_valid_http_header_name("bad\tname"))
   assert_true(is_valid_http_header_name("x-test"))
 }
+
+///|
+test "wire_request_headers_rejects_content_length_with_embedded_crlf" {
+  for value in ["5\r\n6", "5\n6", "5\r6"] {
+    let headers : @http.Headers = Map([
+      (@http.CaseInsensitiveString("Content-Length"), value),
+    ])
+    let wire = wire_request_headers(headers, 3)
+    assert_eq(wire.get(@http.CaseInsensitiveString("content-length")), None)
+    assert_eq(
+      wire.get(@http.CaseInsensitiveString("transfer-encoding")),
+      Some("chunked"),
+    )
+  }
+}
+
+///|
+test "wire_request_headers_sanitizes_usable_content_length_edges" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Length"), "5\r\n"),
+  ])
+  let wire = wire_request_headers(headers, 5)
+  assert_eq(wire.get(@http.CaseInsensitiveString("content-length")), Some("5"))
+  assert_eq(wire.get(@http.CaseInsensitiveString("transfer-encoding")), None)
+}
