@@ -253,7 +253,7 @@ instrumentation/*   -> api, context, propagation, sdk
 `Context` 永远是最可靠的传播方式。
 
 ```moonbit
-let root = @context.root()
+let root = @context.Context::root()
 let parent = root.with_span(span.context())
 @context.with_context(parent, fn() {
   // 这里创建的 span 默认以 parent 为父

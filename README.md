@@ -452,7 +452,7 @@ they run (the HTTP instrumentation does this) or install a task-aware backend
 with `@context.set_context_storage`.
 
 ```moonbit
-let ctx = @context.root().with_baggage(Map([("tenant", "acme")]))
+let ctx = @context.Context::root().with_baggage(Map([("tenant", "acme")]))
 @context.with_context(ctx, fn() {
   // Spans created here inherit `ctx` as their ambient base context.
   tracer.with_span("work", fn(span) {
