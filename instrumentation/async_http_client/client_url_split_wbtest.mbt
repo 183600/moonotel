@@ -44,3 +44,19 @@ test "split_url_path_query_handles_absolute_uris_without_authority" {
     ("example.com:not-a-port/x", ""),
   )
 }
+
+///|
+test "count_ipv6_side_groups_rejects_empty_groups" {
+  assert_eq(count_ipv6_side_groups("", true), 0)
+  assert_eq(count_ipv6_side_groups(":", true), -1)
+  assert_eq(count_ipv6_side_groups("1::2", false), -1)
+}
+
+///|
+test "authority_has_empty_port_requires_a_closing_bracket" {
+  assert_true(authority_has_empty_port("example.com:"))
+  assert_true(authority_has_empty_port("[::1]:"))
+  assert_false(authority_has_empty_port("[::1"))
+  assert_false(authority_has_empty_port("[::1]:80"))
+  assert_false(authority_has_empty_port("example.com"))
+}

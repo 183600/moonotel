@@ -15,6 +15,32 @@ fn wbtest_span_context() -> @api.SpanContext {
 }
 
 ///|
+struct GetterProbePropagator {
+  observed : Ref[String?]
+}
+
+///|
+pub impl @propagation.TextMapPropagator for GetterProbePropagator with fn inject(
+  self,
+  context,
+  carrier,
+) {
+  let _ = context
+  self.observed.val = carrier.get("x-request-id")
+  carrier.set("x-probe", "1")
+}
+
+///|
+pub impl @propagation.TextMapPropagator for GetterProbePropagator with fn extract(
+  self,
+  carrier,
+) {
+  let _ = self
+  let _ = carrier
+  @context.Context::root()
+}
+
+///|
 test "traced_headers injects the trace context and baggage by default" {
   @propagation.reset_global_propagator()
   defer @propagation.reset_global_propagator()
@@ -77,6 +103,32 @@ test "traced_headers keeps caller headers alongside the injected ones" {
     @context.Context::root(),
   )
   assert_eq(headers.length(), 1)
+  assert_eq(
+    headers.get(@http.CaseInsensitiveString("x-request-id")),
+    Some("abc"),
+  )
+}
+
+///|
+test "traced_headers_exposes_caller_headers_through_the_carrier_getter" {
+  @propagation.reset_global_propagator()
+  defer @propagation.reset_global_propagator()
+  let observed : Ref[String?] = Ref(None)
+  let probe : &@propagation.TextMapPropagator = GetterProbePropagator::{
+    observed,
+  }
+  @propagation.set_global_propagator(probe)
+  let caller : Map[String, String] = Map([("x-request-id", "abc")])
+  let headers = traced_headers(
+    Some(caller),
+    wbtest_span_context(),
+    @context.Context::root(),
+  )
+  assert_eq(observed.val, Some("abc"))
+  assert_eq(
+    headers.get(@http.CaseInsensitiveString("x-probe")),
+    Some("1"),
+  )
   assert_eq(
     headers.get(@http.CaseInsensitiveString("x-request-id")),
     Some("abc"),

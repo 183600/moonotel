@@ -96,3 +96,11 @@ test "wire_request_headers_accepts_trimmed_digit_content_length" {
     assert_eq(wire.get(@http.CaseInsensitiveString("transfer-encoding")), None)
   }
 }
+
+///|
+test "is_valid_http_header_name_rejects_empty_names" {
+  assert_false(is_valid_http_header_name(""))
+  assert_false(is_valid_http_header_name("bad name"))
+  assert_false(is_valid_http_header_name("bad\tname"))
+  assert_true(is_valid_http_header_name("x-test"))
+}
