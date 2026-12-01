@@ -247,6 +247,21 @@ fn BatchSpanProcessor::drain_queue(
   }
 }
 
+// Export the queue when the scheduled flush interval has elapsed. Timed
+// flushing is disabled when `flush_interval_millis` is zero.
+
+///|
+fn BatchSpanProcessor::flush_if_interval_elapsed(
+  self : BatchSpanProcessor,
+) -> Unit {
+  if self.flush_interval_millis > 0 {
+    let now = @env.now()
+    if self.flush_interval_elapsed(now) {
+      self.flush_batch_at(now)
+    }
+  }
+}
+
 // Export the queue when the scheduled flush interval has elapsed. This is a
 // no-op when the queue is empty or the interval has not elapsed, so it is safe
 // to call from a periodic loop.
@@ -256,12 +271,7 @@ pub fn BatchSpanProcessor::tick(self : BatchSpanProcessor) -> Unit {
   if self.shutdown_called || self.count == 0 {
     return
   }
-  if self.flush_interval_millis > 0 {
-    let now = @env.now()
-    if self.flush_interval_elapsed(now) {
-      self.flush_batch_at(now)
-    }
-  }
+  self.flush_if_interval_elapsed()
 }
 
 ///|
@@ -280,11 +290,8 @@ pub impl SpanProcessor for BatchSpanProcessor with fn on_end(self, data) {
   self.push_span(data)
   if self.count >= self.max_export_batch_size {
     self.flush_batch_at(@env.now())
-  } else if self.flush_interval_millis > 0 {
-    let now = @env.now()
-    if self.flush_interval_elapsed(now) {
-      self.flush_batch_at(now)
-    }
+  } else {
+    self.flush_if_interval_elapsed()
   }
 }
 

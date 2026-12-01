@@ -732,6 +732,14 @@ fn group_spans(spans : Array[@sdk.SpanData]) -> Array[ResourceGroup] {
         if resources_equal(resource, data_resource) {
           last_index
         } else {
+          let keys = match known_resource_keys {
+            Some(keys) => keys
+            None => {
+              let keys : Array[(Map[String, @sdk.AttributeValue], String)] = []
+              known_resource_keys = Some(keys)
+              keys
+            }
+          }
           if unindexed {
             let index_map : Map[String, Int32] = match resource_index {
               Some(map) => map
@@ -743,25 +751,9 @@ fn group_spans(spans : Array[@sdk.SpanData]) -> Array[ResourceGroup] {
             }
             // The key of a newly created group is computed on the first
             // switch away from it.
-            let keys = match known_resource_keys {
-              Some(keys) => keys
-              None => {
-                let keys : Array[(Map[String, @sdk.AttributeValue], String)] = []
-                known_resource_keys = Some(keys)
-                keys
-              }
-            }
             let key = cached_resource_key(groups[last_index].resource, keys)
             index_map.set(key, last_index)
             unindexed = false
-          }
-          let keys = match known_resource_keys {
-            Some(keys) => keys
-            None => {
-              let keys : Array[(Map[String, @sdk.AttributeValue], String)] = []
-              known_resource_keys = Some(keys)
-              keys
-            }
           }
           let key = cached_resource_key(data_resource, keys)
           let known : Int32? = match resource_index {

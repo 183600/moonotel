@@ -597,6 +597,32 @@ fn remove_trace_context(carrier : TextMapCarrier) -> Unit {
   carrier.remove(tracestate_header_name())
 }
 
+// Write the `traceparent` header for `sc`, replacing any header left under a
+// different spelling so the carrier holds exactly one value. Returns false
+// when the context cannot be serialized, after clearing both trace headers.
+
+///|
+fn write_traceparent(
+  sc : @api.SpanContext,
+  carrier : TextMapCarrier,
+) -> Bool {
+  if !sc.is_valid() {
+    remove_trace_context(carrier)
+    return false
+  }
+  let formatted = format_traceparent(sc)
+  if formatted == "" {
+    // The live IDs no longer form a valid traceparent (for example a caller
+    // zeroed an aliased ID array). Do not write an empty header, and do not
+    // leave a stale one that would be paired with an unrelated tracestate.
+    remove_trace_context(carrier)
+    return false
+  }
+  carrier.remove(traceparent_header_name())
+  carrier.set(traceparent_header_name(), formatted)
+  true
+}
+
 // Inject a SpanContext into the carrier as a `traceparent` header, plus a
 // `tracestate` header when the SpanContext carries a valid one. A stale
 // `tracestate` already present in the carrier is removed when the context has
@@ -607,22 +633,9 @@ fn remove_trace_context(carrier : TextMapCarrier) -> Unit {
 
 ///|
 pub fn inject(sc : @api.SpanContext, carrier : TextMapCarrier) -> Unit {
-  if !sc.is_valid() {
-    remove_trace_context(carrier)
+  if !write_traceparent(sc, carrier) {
     return
   }
-  let formatted = format_traceparent(sc)
-  if formatted == "" {
-    // The live IDs no longer form a valid traceparent (for example a caller
-    // zeroed an aliased ID array). Do not write an empty header, and do not
-    // leave a stale one that would be paired with an unrelated tracestate.
-    remove_trace_context(carrier)
-    return
-  }
-  // Replace any header left under a different spelling, so the carrier holds
-  // exactly one `traceparent` value rather than both the old and new one.
-  carrier.remove(traceparent_header_name())
-  carrier.set(traceparent_header_name(), formatted)
   let state = sc.tracestate()
   if state != "" {
     match normalized_tracestate_for_inject(state) {
@@ -684,10 +697,6 @@ pub fn inject_with_tracestate(
   tracestate : String?,
   carrier : TextMapCarrier,
 ) -> Unit {
-  if !sc.is_valid() {
-    remove_trace_context(carrier)
-    return
-  }
   match tracestate {
     None =>
       // No explicit override: propagate the state carried by the context.
@@ -697,15 +706,9 @@ pub fn inject_with_tracestate(
       // empty value (which suppresses the header) and a malformed value
       // (which is dropped instead of being written). Write only the
       // `traceparent` from the context so its state cannot leak through.
-      let formatted = format_traceparent(sc)
-      if formatted == "" {
-        // The live IDs cannot be serialized as a valid traceparent; suppress
-        // both headers rather than writing an empty or stale pair.
-        remove_trace_context(carrier)
+      if !write_traceparent(sc, carrier) {
         return
       }
-      carrier.remove(traceparent_header_name())
-      carrier.set(traceparent_header_name(), formatted)
       carrier.remove(tracestate_header_name())
       if !state.is_empty() {
         match parse_tracestate(state) {

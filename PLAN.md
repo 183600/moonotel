@@ -149,11 +149,11 @@ instrumentation/*   -> api, context, propagation, sdk
 
 目标矩阵（默认目标为 wasm）：
 
-| 包组 | wasm-gc | native | wasm | 说明 |
+| 包组 | wasm（默认） | wasm-gc | native | 说明 |
 | --- | --- | --- | --- | --- |
 | `api`、`context`、`propagation`、`sdk`、`exporter/otlp`、根包 | 编译并测试 | 编译并测试 | 编译并测试 | 无 I/O 核心与同步导出 |
-| `exporter/otlp_async`、`async_runtime` | 不支持 | 编译并测试 | 编译并测试 | 真实网络与异步调度 |
-| `instrumentation/*` | 不支持 | 编译并测试 | 编译并测试 | 依赖 `moonbitlang/async/http` |
+| `exporter/otlp_async`、`async_runtime` | 编译并测试 | 不支持 | 编译并测试 | 真实网络与异步调度 |
+| `instrumentation/*` | 编译并测试 | 不支持 | 编译并测试 | 依赖 `moonbitlang/async/http` |
 
 `moon check` / `moon test` 验证默认的 wasm 目标；涉及 native+wasm 包时还必须
 运行 `moon check --target native` / `moon test --target native`，以覆盖 native
@@ -523,9 +523,9 @@ URL 会移除 userinfo，并对 HTTP 语义约定列出的敏感查询参数做�
 | 层级 | 位置 | 关注点 |
 | --- | --- | --- |
 | 单元测试 | 每个 package 内的 `*_test.mbt` | 正常路径、边界、错误输入与环境变量隔离 |
-| 白盒测试 | native 相关逻辑的 `*_wbtest.mbt` | 依赖内部实现细节的行为 |
-| 不变量测试 | 编码器、解析器与响应解码器 | fuzz/invariant 输入与输出约束 |
-| facade 完整性 | 根包的独立测试 | re-export、setup、propagator、sampler 与 resource |
+| 白盒测试 | 依赖内部实现的 `*_wbtest.mbt` | 私有 helper、编码细节与队列不变量 |
+| 不变量/fuzz 测试 | 根包 `fuzz_invariants_test.mbt`、`exporter/otlp/*_fuzz_test.mbt` | fuzz/invariant 输入与输出约束 |
+| facade 完整性 | 根包 `facade_*_test.mbt`、`setup_*_test.mbt` | re-export、setup、propagator、sampler 与 resource |
 | 文档示例 | `sdk/readme_usage_test.mbt` | README 的 Getting started 可编译并产生预期 span |
 
 手动验证示例（需要 native 目标）：
@@ -568,6 +568,13 @@ CI 同时运行默认与 native 目标，确保 async 埋点和 exporter 不只�
 - 新增、删除或移动包/源文件：同步本文档第 2 节分层表与第 3 节目录树。
 - 用户可见示例变化：同步 `sdk/readme_usage_test.mbt` 或新增可编译测试。
 - 行为变化：先补回归测试，再更新文档。
+
+新增或修改环境变量时，按以下顺序处理：
+
+1. 在 `sdk/env_parse.mbt` 或对应配置模块解析，并明确缺省值、非法值和边界值；
+2. 在 README 的配置表与相关章节记录默认值、优先级和 signal-specific 覆盖关系；
+3. 在本文档 6.2 或对应设计章节补充语义；
+4. 添加隔离环境变量的测试，覆盖未设置、非法值、大小写和优先级。
 
 测试编写约定：
 

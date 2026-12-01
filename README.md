@@ -26,7 +26,7 @@ SDK, W3C Trace Context and Baggage, OTLP/HTTP export, and
 `moonbitlang/async/http` instrumentation. Metrics, logs, a collector, and gRPC
 export are intentionally out of scope. The API, context, propagation, SDK and
 synchronous OTLP encoder target every MoonBit target; the async runtime, real
-HTTP transport and HTTP instrumentation target native and wasm.
+HTTP transport and HTTP instrumentation target native and wasm (not wasm-gc).
 
 ## Integration paths
 
@@ -117,6 +117,7 @@ described below.
 **Reference**
 
 - [Configuration reference](#configuration-reference)
+  - [Defaults at a glance](#defaults-at-a-glance)
 - [Troubleshooting](#troubleshooting)
 - [Testing and CI](#testing-and-ci)
 - [Development](#development)
@@ -864,6 +865,21 @@ properties stay attached to their member. Baggage parsing and formatting enforce
 the W3C limits of 64 members and 8192 bytes; excess members are dropped whole.
 
 ## Configuration reference
+
+### Defaults at a glance
+
+| Setting | Default |
+| --- | --- |
+| `service.name` | `unknown_service` when no name is configured |
+| OTLP base endpoint | `http://localhost:4318` |
+| OTLP protocol / compression | `http/protobuf` / `none` |
+| OTLP timeout / retries | 10s / 3; a zero timeout disables the timeout |
+| OTLP request / response limit | 64 MiB / 4 MiB |
+| Batch queue / batch / interval | 2048 spans / 512 spans / 5000 ms |
+| Async exporter queue | 256 batches |
+| Sampler | `parentbased_always_on` |
+| Propagators | `tracecontext,baggage` |
+| Attribute, event and link count limits | 128 each; string values unlimited |
 
 Besides the OTLP variables above, the SDK reads the standard OpenTelemetry
 environment configuration:

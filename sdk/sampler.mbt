@@ -297,14 +297,7 @@ pub fn Sampler::parent_based(
           } else {
             local_not_sampled
           }
-          if delegate.shutdown_called.val {
-            sampling_decision_drop()
-          } else {
-            delegate.should_sample_parameters({
-              ..parameters,
-              parent: Some(ctx),
-            })
-          }
+          delegate.should_sample_parameters({ ..parameters, parent: Some(ctx), })
         } else {
           root.should_sample_parameters({ ..parameters, parent: None, })
         }
