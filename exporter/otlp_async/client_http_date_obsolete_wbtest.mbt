@@ -125,6 +125,13 @@ test "fifty_year_cutoff_compares_the_whole_timestamp" {
   // only when all earlier components are equal.
   let last_day = days_in_month(cutoff_year, month)
   let same_day = if day <= last_day { day } else { last_day }
+  let other_month = if month < 12 { month + 1 } else { 1 }
+  assert_eq(
+    is_more_than_fifty_years_future(
+      cutoff_year, other_month, same_day, 0, 0, 0,
+    ),
+    other_month > month,
+  )
   let other_day = if same_day < last_day { same_day + 1 } else { same_day - 1 }
   assert_eq(
     is_more_than_fifty_years_future(cutoff_year, month, other_day, 0, 0, 0),
