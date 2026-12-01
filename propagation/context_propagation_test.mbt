@@ -146,3 +146,49 @@ test "trace_context_propagator_without_a_span_clears_stale_trace_headers" {
   // Baggage is the responsibility of its own propagator.
   assert_true(carrier.get("baggage") is None)
 }
+
+///|
+test "extract_context_with_preserves_the_existing_span_and_baggage" {
+  let base = @context.Context::root()
+    .with_span(context_propagation_span())
+    .with_value("base", "kept")
+    .with_value("shared", "old")
+  let carrier = @propagation.TextMapCarrier::from_entries([
+    ("baggage", "shared=new,incoming=2"),
+  ])
+  let extracted = @propagation.extract_context_with(base, carrier)
+  assert_eq(extracted.span_context().unwrap().span_id_hex(), "00f067aa0ba902b7")
+  assert_eq(extracted.value("base"), Some("kept"))
+  assert_eq(extracted.value("shared"), Some("new"))
+  assert_eq(extracted.value("incoming"), Some("2"))
+}
+
+///|
+test "extract_context_with_keeps_the_existing_span_for_invalid_traceparent" {
+  let base = @context.Context::root().with_span(context_propagation_span())
+  let carrier = @propagation.TextMapCarrier::from_entries([
+    ("traceparent", "00-00000000000000000000000000000000-0000000000000000-01"),
+  ])
+  let extracted = @propagation.extract_context_with(base, carrier)
+  assert_eq(extracted.span_context().unwrap().span_id_hex(), "00f067aa0ba902b7")
+}
+
+///|
+test "extract_context_with_prefers_a_valid_carrier_traceparent" {
+  let base = @context.Context::root().with_span(context_propagation_span())
+  let carrier = @propagation.TextMapCarrier::new()
+  let incoming = @api.span_context(
+    [
+      0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+      0x11, 0x11, 0x11,
+    ],
+    [0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22],
+    @api.TRACE_FLAGS_SAMPLED,
+  )
+  @propagation.inject(incoming, carrier)
+  let extracted = @propagation.extract_context_with(base, carrier)
+  assert_eq(
+    extracted.span_context().unwrap().trace_id_hex(),
+    "11111111111111111111111111111111",
+  )
+}

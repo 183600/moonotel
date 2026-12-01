@@ -32,7 +32,19 @@ pub fn inject_context(
 
 ///|
 pub fn extract_context(carrier : TextMapCarrier) -> @context.Context {
-  let mut context = extract_baggage_context(carrier)
+  extract_context_with(@context.Context::root(), carrier)
+}
+
+// Extract a context from `carrier` into the existing `context`, as required by
+// the OpenTelemetry propagator API. Valid carrier values override values in
+// `context`; a missing or invalid value leaves the existing one untouched.
+
+///|
+pub fn extract_context_with(
+  context : @context.Context,
+  carrier : TextMapCarrier,
+) -> @context.Context {
+  let mut context = context.with_baggage_from(extract_baggage_context(carrier))
   match extract(carrier) {
     Some(sc) => context = context.with_span(sc)
     None => ()

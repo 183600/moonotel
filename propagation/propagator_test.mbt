@@ -308,3 +308,51 @@ test "propagator_from_env_extracts_the_configured_headers" {
   assert_eq(span.tracestate(), "congo=t61rcWkgMzE")
   assert_eq(context.value("user.id"), Some("42"))
 }
+
+///|
+test "composite_extract_with_context_preserves_existing_values" {
+  let composite = @propagation.CompositePropagator::new([
+    @propagation.TraceContextPropagator::new(),
+    @propagation.BaggagePropagator::new(),
+  ])
+  let base = @context.Context::root()
+    .with_span(propagator_span())
+    .with_value("tenant", "base")
+  let carrier = @propagation.TextMapCarrier::from_entries([
+    ("baggage", "incoming=1"),
+  ])
+  let extracted = composite.extract_with_context(base, carrier)
+  assert_eq(extracted.span_context().unwrap().span_id_hex(), "00f067aa0ba902b7")
+  assert_eq(extracted.value("tenant"), Some("base"))
+  assert_eq(extracted.value("incoming"), Some("1"))
+}
+
+///|
+test "default_extract_with_context_preserves_existing_values" {
+  let propagator : &@propagation.TextMapPropagator = @propagation.TraceContextPropagator::new()
+  let base = @context.Context::root()
+    .with_span(propagator_span())
+    .with_value("tenant", "base")
+  let extracted = propagator.extract_with_context(
+    base,
+    @propagation.TextMapCarrier::new(),
+  )
+  assert_eq(extracted.span_context().unwrap().span_id_hex(), "00f067aa0ba902b7")
+  assert_eq(extracted.value("tenant"), Some("base"))
+}
+
+///|
+test "composite_extract_with_context_keeps_base_span_for_invalid_traceparent" {
+  let composite = @propagation.CompositePropagator::new([
+    @propagation.TraceContextPropagator::new(),
+    @propagation.BaggagePropagator::new(),
+  ])
+  let base = @context.Context::root().with_span(propagator_span())
+  let carrier = @propagation.TextMapCarrier::from_entries([
+    ("traceparent", "00-00000000000000000000000000000000-0000000000000000-01"),
+    ("baggage", "user.id=42"),
+  ])
+  let extracted = composite.extract_with_context(base, carrier)
+  assert_eq(extracted.span_context().unwrap().span_id_hex(), "00f067aa0ba902b7")
+  assert_eq(extracted.value("user.id"), Some("42"))
+}

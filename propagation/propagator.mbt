@@ -16,11 +16,27 @@
 pub(open) trait TextMapPropagator {
   fn inject(Self, @context.Context, TextMapCarrier) -> Unit
   fn extract(Self, TextMapCarrier) -> @context.Context
+  // Extract into an existing context, as required by the OpenTelemetry
+  // propagator API. Values that cannot be parsed leave the base context
+  // unchanged. The default implementation overlays the span and baggage
+  // produced by `extract`, so existing custom propagators keep working.
+  fn extract_with_context(Self, @context.Context, TextMapCarrier) -> @context.Context = _
   // Header names this propagator may write during injection and read during
   // extraction. Instrumentations can use the list to clear a reused carrier
   // before injecting. The default is empty so existing custom propagators stay
   // source compatible.
   fn fields(Self) -> Array[String] = _
+}
+
+///|
+impl TextMapPropagator with fn extract_with_context(self, context, carrier) {
+  let extracted = self.extract(carrier)
+  let mut result = context.with_baggage_from(extracted)
+  match extracted.span_context() {
+    Some(sc) => result = result.with_span(sc)
+    None => ()
+  }
+  result
 }
 
 ///|
@@ -81,6 +97,7 @@ pub impl TextMapPropagator for TraceContextPropagator with fn fields(self) {
 pub extend TraceContextPropagator with TextMapPropagator::{
   inject,
   extract,
+  extract_with_context,
   fields,
 }
 
@@ -119,7 +136,12 @@ pub impl TextMapPropagator for BaggagePropagator with fn fields(self) {
 }
 
 ///|
-pub extend BaggagePropagator with TextMapPropagator::{inject, extract, fields}
+pub extend BaggagePropagator with TextMapPropagator::{
+  inject,
+  extract,
+  extract_with_context,
+  fields,
+}
 
 // A propagator that runs a list of propagators in order. Injection writes
 // with every member in list order; extraction folds the contexts returned by
@@ -163,16 +185,21 @@ pub impl TextMapPropagator for CompositePropagator with fn extract(
   self,
   carrier,
 ) {
-  let mut context = @context.Context::root()
+  self.extract_with_context(@context.Context::root(), carrier)
+}
+
+///|
+pub impl TextMapPropagator for CompositePropagator with fn extract_with_context(
+  self,
+  context,
+  carrier,
+) {
+  let mut context = context
   for propagator in self.propagators {
-    let extracted = propagator.extract(carrier)
-    // Overlay the whole baggage chain, including `without_value` removal
-    // markers, so that a later propagator can hide a key extracted earlier.
-    context = context.with_baggage_from(extracted)
-    match extracted.span_context() {
-      Some(sc) => context = context.with_span(sc)
-      None => ()
-    }
+    // Each propagator derives its result from the context returned by the
+    // previous one, so earlier values survive and later propagators can
+    // override them (or hide them with a baggage removal marker).
+    context = propagator.extract_with_context(context, carrier)
   }
   context
 }
@@ -198,7 +225,12 @@ pub impl TextMapPropagator for CompositePropagator with fn fields(self) {
 }
 
 ///|
-pub extend CompositePropagator with TextMapPropagator::{inject, extract, fields}
+pub extend CompositePropagator with TextMapPropagator::{
+  inject,
+  extract,
+  extract_with_context,
+  fields,
+}
 
 // The default propagator set selected when `OTEL_PROPAGATORS` is unset, blank
 // or contains only unsupported names.

@@ -30,6 +30,8 @@ pub fn extract_baggage_entries(TextMapCarrier) -> Array[BaggageEntry]
 
 pub fn extract_context(TextMapCarrier) -> @context.Context
 
+pub fn extract_context_with(@context.Context, TextMapCarrier) -> @context.Context
+
 pub fn extract_tracestate(TextMapCarrier) -> String?
 
 pub fn format_baggage(Array[(String, String)]) -> String
@@ -89,6 +91,7 @@ pub fn BaggageEntry::to_repr(Self) -> @debug.Repr
 pub struct BaggagePropagator {
 }
 pub fn BaggagePropagator::extract(Self, TextMapCarrier) -> @context.Context
+pub fn BaggagePropagator::extract_with_context(Self, @context.Context, TextMapCarrier) -> @context.Context
 pub fn BaggagePropagator::fields(Self) -> Array[String]
 pub fn BaggagePropagator::inject(Self, @context.Context, TextMapCarrier) -> Unit
 pub fn BaggagePropagator::new() -> Self
@@ -98,6 +101,7 @@ pub struct CompositePropagator {
   propagators : Array[&TextMapPropagator]
 }
 pub fn CompositePropagator::extract(Self, TextMapCarrier) -> @context.Context
+pub fn CompositePropagator::extract_with_context(Self, @context.Context, TextMapCarrier) -> @context.Context
 pub fn CompositePropagator::fields(Self) -> Array[String]
 pub fn CompositePropagator::from_env() -> Self
 pub fn CompositePropagator::inject(Self, @context.Context, TextMapCarrier) -> Unit
@@ -129,6 +133,7 @@ pub fn TextMapCarrier::to_map(Self) -> Map[String, String]
 pub struct TraceContextPropagator {
 }
 pub fn TraceContextPropagator::extract(Self, TextMapCarrier) -> @context.Context
+pub fn TraceContextPropagator::extract_with_context(Self, @context.Context, TextMapCarrier) -> @context.Context
 pub fn TraceContextPropagator::fields(Self) -> Array[String]
 pub fn TraceContextPropagator::inject(Self, @context.Context, TextMapCarrier) -> Unit
 pub fn TraceContextPropagator::new() -> Self
@@ -155,5 +160,6 @@ pub fn Tracestate::update(Self, String, String) -> Self
 pub(open) trait TextMapPropagator {
   fn inject(Self, @context.Context, TextMapCarrier) -> Unit
   fn extract(Self, TextMapCarrier) -> @context.Context
+  fn extract_with_context(Self, @context.Context, TextMapCarrier) -> @context.Context = _
   fn fields(Self) -> Array[String] = _
 }

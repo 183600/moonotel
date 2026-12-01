@@ -134,6 +134,8 @@ pub fn extract_baggage_entries(@propagation.TextMapCarrier) -> Array[@propagatio
 
 pub fn extract_context(@propagation.TextMapCarrier) -> @context.Context
 
+pub fn extract_context_with(@context.Context, @propagation.TextMapCarrier) -> @context.Context
+
 pub fn extract_tracestate(@propagation.TextMapCarrier) -> String?
 
 pub fn force_flush_global_tracer_provider() -> Unit

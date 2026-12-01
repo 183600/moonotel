@@ -807,6 +807,12 @@ let carrier = @propagation.TextMapCarrier::new()
 let parent = @propagation.extract(carrier)        // SpanContext?
 ```
 
+`extract_context_with(context, carrier)` extracts into an existing context, as
+required by the OpenTelemetry propagator API: a valid carrier value overrides
+the existing one, while a missing or invalid value leaves it untouched. The
+composite propagator exposes the same `extract_with_context` method and folds
+every member from the supplied context.
+
 Every propagator exposes `fields()`, the header names it may read or write.
 The trace context propagator reports `traceparent` and `tracestate`, the baggage
 propagator reports `baggage`, and a composite returns the union in member order

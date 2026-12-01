@@ -36,6 +36,20 @@ test "facade_composite_propagator_from_env_round_trip" {
 }
 
 ///|
+test "facade_extract_context_with_preserves_the_existing_context" {
+  let base = @moonotel.Context::root()
+    .with_span(facade_propagator_span())
+    .with_value("tenant", "base")
+  let carrier = @moonotel.TextMapCarrier::from_entries([
+    ("baggage", "incoming=1"),
+  ])
+  let extracted = @moonotel.extract_context_with(base, carrier)
+  assert_eq(extracted.span_context().unwrap().span_id_hex(), "00f067aa0ba902b7")
+  assert_eq(extracted.value("tenant"), Some("base"))
+  assert_eq(extracted.value("incoming"), Some("1"))
+}
+
+///|
 test "facade_propagator_types_are_constructible" {
   let trace : &@moonotel.TextMapPropagator = @moonotel.TraceContextPropagator::new()
   let baggage : &@moonotel.TextMapPropagator = @moonotel.BaggagePropagator::new()

@@ -131,6 +131,7 @@ pub using @propagation {
   extract,
   inject_context,
   extract_context,
+  extract_context_with,
   set_global_propagator,
   global_propagator,
   reset_global_propagator,
