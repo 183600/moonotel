@@ -1149,7 +1149,12 @@ fn parse_forwarded_node(value : String) -> (String, Int32?)? {
       None => return None
     }
     let address = value[1:close].to_owned()
-    if address.length() == 0 || !is_forwarded_ip_literal(address[:]) {
+    // RFC 7239 allows bracketed IPv6 literals only; an IPv4 address is
+    // written without brackets. Treating `[192.0.2.1]` as a valid node would
+    // accept a malformed forwarding header.
+    if address.length() == 0 ||
+      address.find(":") is None ||
+      !is_forwarded_ip_literal(address[:]) {
       return None
     }
     let rest = value[close + 1:]

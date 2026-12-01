@@ -208,6 +208,12 @@ test "parse_forwarded_port_enforces_the_rfc_7239_five_digit_grammar" {
 }
 
 ///|
+test "parse_forwarded_node_rejects_bracketed_ipv4_addresses" {
+  assert_eq(parse_forwarded_node("[192.0.2.43]"), None)
+  assert_eq(parse_forwarded_node("[192.0.2.43]:4711"), None)
+}
+
+///|
 test "parse_forwarded_node_rejects_unknown_and_malformed_values" {
   for
     value in [
