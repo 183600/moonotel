@@ -1073,6 +1073,37 @@ fn declared_response_body_size(value : String) -> Int32? {
   }
 }
 
+// Choose the `http.response.body.size` value. `Content-Length` describes the
+// message body only when no `Transfer-Encoding` is present: RFC 9112 requires
+// recipients to ignore it when a transfer coding is applied. The transport
+// removes `Content-Length` when it transparently decompresses a response, so
+// an encoded response without a trustworthy length keeps the size unknown.
+
+///|
+fn response_body_size(
+  headers : @http.Headers,
+  body_size : Int32,
+) -> Int32? {
+  let declared : Int32? = match
+    headers.get(@http.CaseInsensitiveString("content-length")) {
+    Some(value) => declared_response_body_size(value)
+    None => None
+  }
+  let encoded = match
+    headers.get(@http.CaseInsensitiveString("content-encoding")) {
+    Some(value) =>
+      @http.CaseInsensitiveString(value.trim().to_owned()) != "identity"
+    None => false
+  }
+  if encoded && declared is None {
+    return None
+  }
+  if headers.get(@http.CaseInsensitiveString("transfer-encoding")) is Some(_) {
+    return Some(body_size)
+  }
+  Some(declared.unwrap_or(body_size))
+}
+
 // Reconstruct the request headers that the async HTTP transport writes. The
 // transport filters invalid names, strips CR/LF from values, writes a usable
 // `Content-Length`, drops `Transfer-Encoding` and adds `Accept-Encoding` and
@@ -1519,22 +1550,13 @@ pub async fn request(
       }
       let decoded_size = response_body.binary().length()
       if decoded_size > 0 {
-        let declared : Int32? = match
-          response.headers.get(@http.CaseInsensitiveString("content-length")) {
-          Some(value) => declared_response_body_size(value)
-          None => None
-        }
-        let encoded = match
-          response.headers.get(@http.CaseInsensitiveString("content-encoding")) {
-          Some(value) =>
-            @http.CaseInsensitiveString(value.trim().to_owned()) != "identity"
-          None => false
-        }
-        if !encoded || declared is Some(_) {
-          span.set_attribute(
-            @sdk.HTTP_RESPONSE_BODY_SIZE,
-            @sdk.IntValue(declared.unwrap_or(decoded_size).to_int64()),
-          )
+        match response_body_size(response.headers, decoded_size) {
+          Some(size) =>
+            span.set_attribute(
+              @sdk.HTTP_RESPONSE_BODY_SIZE,
+              @sdk.IntValue(size.to_int64()),
+            )
+          None => ()
         }
       }
       (response, response_body)
