@@ -86,6 +86,11 @@ pub fn Context::root() -> Context {
   root_context
 }
 
+///|
+pub fn root() -> Context {
+  Context::root()
+}
+
 // A child node with no span or baggage payload. Derived contexts extend this
 // node with exactly the state they carry, so the parent chain and the default
 // empty state are defined in one place.

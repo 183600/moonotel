@@ -28,6 +28,15 @@ test "root_context_is_empty" {
 }
 
 ///|
+test "free_root_alias_matches_the_method" {
+  let root = @context.root()
+  assert_true(root.span_context() is None)
+  assert_eq(root.value("missing"), None)
+  assert_eq(root.baggage().length(), 0)
+  assert_true(root.parent() is None)
+}
+
+///|
 test "with_span_is_immutable" {
   let root = @context.Context::root()
   let derived = root.with_span(span_context_a())
