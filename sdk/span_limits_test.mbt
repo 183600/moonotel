@@ -404,6 +404,23 @@ test "span_specific_variables_take_precedence_over_generic_ones" {
 }
 
 ///|
+test "explicit_zero_span_limits_do_not_fall_back_to_generic_limits" {
+  clear_limit_env()
+  @env.set_env_var("OTEL_ATTRIBUTE_COUNT_LIMIT", "9")
+  @env.set_env_var("OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT", "11")
+  @env.set_env_var("OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT", "0")
+  @env.set_env_var("OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT", "0")
+  @env.set_env_var("OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT", "0")
+  @env.set_env_var("OTEL_LINK_ATTRIBUTE_COUNT_LIMIT", "0")
+  let limits = @sdk.SpanLimits::from_env()
+  clear_limit_env()
+  assert_eq(limits.attribute_count_limit(), 0)
+  assert_eq(limits.attribute_value_length_limit(), 0)
+  assert_eq(limits.event_attribute_count_limit(), 0)
+  assert_eq(limits.link_attribute_count_limit(), 0)
+}
+
+///|
 test "event_and_link_attribute_limits_fall_back_to_the_generic_limit" {
   clear_limit_env()
   @env.set_env_var("OTEL_ATTRIBUTE_COUNT_LIMIT", "7")
