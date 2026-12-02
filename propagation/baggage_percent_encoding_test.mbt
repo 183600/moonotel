@@ -1,5 +1,5 @@
 ///|
-fn zz_rng_next(state : Ref[Int64]) -> Int64 {
+fn baggage_pe_rng_next(state : Ref[Int64]) -> Int64 {
   let mut x = state.val
   x = x ^ (x >> 12)
   x = x ^ (x << 25)
@@ -9,12 +9,12 @@ fn zz_rng_next(state : Ref[Int64]) -> Int64 {
 }
 
 ///|
-fn zz_random_string(state : Ref[Int64], max_len : Int32) -> String {
-  let n = (zz_rng_next(state) & 0x7FFFFFFFFFFFFFFFL) % (max_len + 1).to_int64()
+fn baggage_pe_random_string(state : Ref[Int64], max_len : Int32) -> String {
+  let n = (baggage_pe_rng_next(state) & 0x7FFFFFFFFFFFFFFFL) % (max_len + 1).to_int64()
   let arr : Array[Char] = []
   let mut i = 0
   while i < n.to_int() {
-    let v = zz_rng_next(state) & 0xFFFFL
+    let v = baggage_pe_rng_next(state) & 0xFFFFL
     arr.push(v.to_int().unsafe_to_char())
     i = i + 1
   }
@@ -22,7 +22,7 @@ fn zz_random_string(state : Ref[Int64], max_len : Int32) -> String {
 }
 
 ///|
-test "zz_baggage_valid_pair_plus_lone_surrogate" {
+test "baggage_pe_valid_pair_plus_lone_surrogate" {
   let arr : Array[Char] = []
   arr.push((0xD83D).unsafe_to_char())
   arr.push((0xDE00).unsafe_to_char())
@@ -44,7 +44,7 @@ test "zz_baggage_valid_pair_plus_lone_surrogate" {
 }
 
 ///|
-test "zz_baggage_single_code_unit_lengths" {
+test "baggage_pe_single_code_unit_lengths" {
   let mut code = 0
   while code <= 0xFFFF {
     let s = String::from_array([code.unsafe_to_char()])
@@ -64,11 +64,11 @@ test "zz_baggage_single_code_unit_lengths" {
 }
 
 ///|
-test "zz_baggage_random_strings_lengths" {
+test "baggage_pe_random_strings_lengths" {
   let state : Ref[Int64] = Ref(0x1234_5678_9ABC_DEF0L)
   let mut i = 0
   while i < 20000 {
-    let s = zz_random_string(state, 12)
+    let s = baggage_pe_random_string(state, 12)
     let encoded = @propagation.percent_encode(s)
     if @propagation.percent_encoded_length(s) != encoded.length() {
       abort("length mismatch on random string iteration " + i.to_string())
