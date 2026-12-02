@@ -844,7 +844,9 @@ flag characters must be followed by the end of the value or by a dash; any
 extension after that dash is ignored (it may be empty).
 
 Empty and whitespace-only `tracestate` headers are accepted as carrying no
-state, and `inject` never writes an empty `tracestate`.
+state. Optional whitespace is allowed around whole list-members but not
+between a key and `=`; a blank after `=` belongs to the value. `inject` never
+writes an empty `tracestate`.
 `inject_with_tracestate` validates and normalizes its explicit `tracestate`
 override, dropping a malformed value instead of writing an invalid header.
 `inject` removes a `tracestate` left in the carrier by an earlier injection when

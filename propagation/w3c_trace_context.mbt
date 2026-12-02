@@ -854,16 +854,9 @@ fn write_normalized_tracestate(view : StringView, len : Int32) -> String {
     let mut duplicate = false
     if item.length() > 0 {
       let eq = find_code_unit(item, '=', 0)
-      let key_src = item[:eq]
-      let key = trim_ows(key_src)
-      // Blanks after `=` belong to the value unless the member also has
-      // whitespace before `=` (`key = value`).
-      let value_src = item[eq + 1:]
-      let member_value = if key_src.length() == key.length() {
-        value_src
-      } else {
-        trim_ows(value_src)
-      }
+      let key = item[:eq]
+      // Blanks after `=` belong to the value.
+      let member_value = item[eq + 1:]
       for existing in seen {
         if existing == key {
           duplicate = true
@@ -971,25 +964,11 @@ pub fn parse_tracestate(value : String) -> String? {
     if item_start != start || item_end != end {
       unchanged = false
     }
-    // Trim optional whitespace before the `=`.
-    let mut key_end = eq
-    while key_end > item_start && is_ows_code(view.unsafe_get(key_end - 1)) {
-      key_end = key_end - 1
-    }
-    if key_end != eq {
-      unchanged = false
-    }
-    let key = view.clamped_view(start=item_start, end=key_end)
-    // Blanks after the `=` belong to the value; they are trimmed only when the
-    // member also has whitespace before `=` (`key = value`). Trailing
-    // whitespace was already removed by the member trim above.
-    let mut value_start = eq + 1
-    if key_end != eq {
-      while value_start < item_end && is_ows_code(view.unsafe_get(value_start)) {
-        value_start = value_start + 1
-      }
-    }
-    let member_value = view.clamped_view(start=value_start, end=item_end)
+    // Whitespace is not allowed between the key and `=`: the key validator
+    // rejects it. Blanks after `=` belong to the value; trailing whitespace
+    // was already removed by the member trim above.
+    let key = view.clamped_view(start=item_start, end=eq)
+    let member_value = view.clamped_view(start=eq + 1, end=item_end)
     if !is_valid_tracestate_key(key) || !is_valid_tracestate_value(member_value) {
       return None
     }

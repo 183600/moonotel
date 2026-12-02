@@ -141,10 +141,10 @@ fn is_valid_tracestate_member(key : StringView, value : StringView) -> Bool {
 // An empty or member-less value is accepted as the empty list, as required by
 // W3C Trace Context Level 2. Returns None when the value has more than 32
 // list-members, contains a malformed member, or has an invalid value.
-// Optional whitespace around members is ignored, and `key = value` is
-// accepted; blanks directly after `=` belong to the value. When the combined
-// header would exceed `TRACESTATE_MAX_LENGTH`, whole members are dropped as
-// described by `truncate_tracestate_members`.
+// Optional whitespace around members is ignored; whitespace is not allowed
+// between a key and `=`, while blanks after `=` belong to the value. When the
+// combined header would exceed `TRACESTATE_MAX_LENGTH`, whole members are
+// dropped as described by `truncate_tracestate_members`.
 
 ///|
 pub fn Tracestate::parse(value : String) -> Tracestate? {
@@ -173,16 +173,11 @@ pub fn Tracestate::parse(value : String) -> Tracestate? {
     if eq >= item.length() {
       return None
     }
-    let key_view = item[:eq]
-    let key = trim_ows(key_view).to_owned()
-    // A blank after `=` is part of the value (W3C `value` includes `%x20`); it
-    // is only trimmed together with whitespace before `=` in `key = value`.
-    let value_view = item[eq + 1:]
-    let member_value = if key_view.length() == key.length() {
-      value_view.to_owned()
-    } else {
-      trim_ows(value_view).to_owned()
-    }
+    let key = item[:eq].to_owned()
+    // A blank after `=` is part of the value (W3C `value` includes `%x20`);
+    // the member-level trim already removed optional whitespace after the
+    // value.
+    let member_value = item[eq + 1:].to_owned()
     if !is_valid_tracestate_member(key[:], member_value[:]) {
       return None
     }

@@ -1,6 +1,7 @@
 // Edge cases of the first-class `Tracestate` parser: malformed members are
 // rejected, the best-effort `parse_or_empty` variant falls back to the empty
-// list, and optional whitespace before `=` is not part of the key or value.
+// list, and whitespace is only allowed around whole list-members, not around
+// the key/value `=` separator.
 
 ///|
 test "tracestate_parse_rejects_a_member_without_equals" {
@@ -23,13 +24,13 @@ test "tracestate_parse_or_empty_keeps_a_valid_value" {
 }
 
 ///|
-test "tracestate_parse_trims_value_after_whitespace_before_equals" {
-  // `key = value` is the W3C `key OWS "=" OWS value` form: the optional
-  // whitespace on both sides of `=` is not part of either component.
-  let state = @propagation.Tracestate::parse("a = 1, b = two").unwrap()
-  assert_eq(state.get("a"), Some("1"))
-  assert_eq(state.get("b"), Some("two"))
-  assert_eq(state.to_header(), "a=1,b=two")
+test "tracestate_parse_rejects_whitespace_before_equals" {
+  // The W3C grammar is `list-member = (key "=" value) / OWS`; optional
+  // whitespace is only allowed around whole list-members.
+  assert_true(@propagation.Tracestate::parse("a = 1, b = two") is None)
+  assert_true(@propagation.Tracestate::parse("a =1") is None)
+  assert_true(@propagation.Tracestate::parse("a\t=1") is None)
+  assert_true(@propagation.Tracestate::parse("a=1,b =2") is None)
 }
 
 ///|

@@ -23,7 +23,20 @@ test "parse_tracestate_accepts_simple_members" {
 ///|
 test "parse_tracestate_trims_surrounding_whitespace" {
   assert_eq(@propagation.parse_tracestate("a=1 , b=2"), Some("a=1,b=2"))
-  assert_eq(@propagation.parse_tracestate("a = 1"), Some("a=1"))
+  assert_eq(@propagation.parse_tracestate(" a=1 , b=2 "), Some("a=1,b=2"))
+}
+
+///|
+test "parse_tracestate_rejects_whitespace_before_equals" {
+  // The W3C grammar is `key "=" value`; optional whitespace is only allowed
+  // around whole list-members, not between a key and `=`.
+  assert_true(@propagation.parse_tracestate("a = 1") is None)
+  assert_true(@propagation.parse_tracestate("a =1") is None)
+  assert_true(@propagation.parse_tracestate("a\t=1") is None)
+  assert_true(@propagation.parse_tracestate("a=1,b =2") is None)
+  // A blank immediately after `=` is part of the value, not optional
+  // whitespace.
+  assert_eq(@propagation.parse_tracestate("a= 1"), Some("a= 1"))
 }
 
 ///|
@@ -110,7 +123,7 @@ test "tracestate_mutations_reject_trailing_blank_values" {
 test "parse_preserves_blanks_after_equals" {
   assert_eq(@propagation.parse_tracestate("a=1,b= v"), Some("a=1,b= v"))
   assert_eq(@propagation.parse_tracestate(" a=1,b= v "), Some("a=1,b= v"))
-  assert_eq(@propagation.parse_tracestate("a = v"), Some("a=v"))
+  assert_true(@propagation.parse_tracestate("a = v") is None)
   let ts = @propagation.Tracestate::parse("b= v").unwrap()
   assert_eq(ts.get("b"), Some(" v"))
   assert_eq(ts.add("z", " v").to_header(), "z= v,b= v")
