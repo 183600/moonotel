@@ -617,8 +617,8 @@ from untrusted clients if the proxy does not overwrite them.
 ### Client
 
 ```moonbit
-let (response, body) = @client.get("http://127.0.0.1:8080/hello", tracer=tracer)
-let (response, body) = @client.post(url, "payload", tracer=tracer)
+let (get_response, get_body) = @client.get("http://127.0.0.1:8080/hello", tracer=tracer)
+let (post_response, post_body) = @client.post(url, "payload", tracer=tracer)
 ```
 
 Each call starts a `Client` span, injects the current trace context and baggage
@@ -914,9 +914,11 @@ environment configuration:
 The span collection limits fall back to the generic `OTEL_ATTRIBUTE_*`
 variables. The facade `setup` and the async `setup` use `OTEL_TRACES_EXPORTER`
 unless an explicit `exporters` argument is given. `none` anywhere in the
-exporter list disables every exporter. Unknown exporter names are ignored; a
-list containing no recognized name behaves like an unset variable and selects
-the default `otlp` exporter. When `OTEL_SDK_DISABLED=true`, both setup helpers
+exporter list disables every exporter. Unknown exporter names are ignored. An
+explicit `exporters` list is authoritative: a list containing no recognized
+name selects no exporter. For `OTEL_TRACES_EXPORTER`, a list containing no
+recognized name is treated like an unset variable and selects the default
+`otlp` exporter. When `OTEL_SDK_DISABLED=true`, both setup helpers
 skip exporter and processor creation because the provider never records a span.
 
 Header-capture values are comma-separated lists of header names matched
