@@ -28,14 +28,13 @@ test "json_decode_null_partial_success_members_are_defaults" {
 }
 
 ///|
-test "json_decode_null_members_do_not_hide_a_nonzero_rejected_count" {
-  let result = @otlp.decode_export_response_json(
-    @utf8.encode(
-      "{\"partialSuccess\":{\"rejectedSpans\":null,\"errorMessage\":\"boom\"}}",
+test "json_decode_null_rejected_count_with_message_is_a_warning" {
+  assert_eq(
+    @otlp.decode_export_response_json(
+      @utf8.encode(
+        "{\"partialSuccess\":{\"rejectedSpans\":null,\"errorMessage\":\"boom\"}}",
+      ),
     ),
+    @sdk.ExportSuccess,
   )
-  match result {
-    @sdk.ExportFailure(message) => assert_true(message.contains("boom"))
-    @sdk.ExportSuccess => abort("expected an export failure")
-  }
 }

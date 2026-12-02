@@ -30,7 +30,7 @@ test "json_decode_matches_escaped_partial_success_field_names" {
   assert_true(message.contains("rejected 3 span(s)"))
   let message = escaped_json_failure_message(
     decode_escaped_json_body(
-      "{\"partialSuccess\":{\"error\\u004dessage\":\"bad data\"}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":1,\"error\\u004dessage\":\"bad data\"}}",
     ),
   )
   assert_true(message.contains("bad data"))

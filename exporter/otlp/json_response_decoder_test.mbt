@@ -71,11 +71,11 @@ test "json_decode_partial_success_rejected_spans_number" {
 }
 
 ///|
-test "json_decode_partial_success_error_message" {
-  let message = json_failure_message(
+test "json_decode_warning_only_partial_success_is_success" {
+  assert_eq(
     decode_json_body("{\"partialSuccess\":{\"errorMessage\":\"boom\"}}"),
+    @sdk.ExportSuccess,
   )
-  assert_true(message.contains("boom"))
 }
 
 ///|
@@ -93,7 +93,7 @@ test "json_decode_partial_success_rejected_and_message" {
 test "json_decode_partial_success_escaped_message" {
   let message = json_failure_message(
     decode_json_body(
-      "{\"partialSuccess\":{\"errorMessage\":\"say \\\"hi\\\"\\nnow\"}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":1,\"errorMessage\":\"say \\\"hi\\\"\\nnow\"}}",
     ),
   )
   assert_true(message.contains("say \"hi\"\nnow"))
@@ -103,7 +103,7 @@ test "json_decode_partial_success_escaped_message" {
 test "json_decode_partial_success_handles_all_simple_escapes" {
   let message = json_failure_message(
     decode_json_body(
-      "{\"partialSuccess\":{\"errorMessage\":\"a\\b\\f\\/\\r\\tz\"}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":1,\"errorMessage\":\"a\\b\\f\\/\\r\\tz\"}}",
     ),
   )
   assert_true(message.contains("a\u{0008}\u{000C}/\r\tz"))
@@ -113,7 +113,7 @@ test "json_decode_partial_success_handles_all_simple_escapes" {
 test "json_decode_replaces_lone_surrogates_in_error_message" {
   let message = json_failure_message(
     decode_json_body(
-      "{\"partialSuccess\":{\"errorMessage\":\"x\\uD800y\\uDC00z\"}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":1,\"errorMessage\":\"x\\uD800y\\uDC00z\"}}",
     ),
   )
   assert_true(message.contains("x\u{FFFD}y\u{FFFD}z"))
@@ -263,7 +263,7 @@ test "json_decode_rejects_deep_nesting" {
 test "json_decode_handles_unicode_escapes" {
   let message = json_failure_message(
     decode_json_body(
-      "{\"partialSuccess\":{\"errorMessage\":\"\\u0041\\u00e9\\uD83D\\uDE00\"}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":1,\"errorMessage\":\"\\u0041\\u00e9\\uD83D\\uDE00\"}}",
     ),
   )
   assert_true(message.contains("A\u{00E9}\u{1F600}"))

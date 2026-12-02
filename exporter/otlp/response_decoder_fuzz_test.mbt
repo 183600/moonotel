@@ -147,7 +147,7 @@ test "fuzz_json_response_decoder_reports_partial_success" {
       rd_json_escape(message) +
       "\"}}"
     let result = rd_decode_json(body)
-    if rejected > 0 || message != "" {
+    if rejected > 0 {
       match result {
         @sdk.ExportSuccess =>
           abort("a partial success was reported as a success: " + body)
@@ -157,6 +157,7 @@ test "fuzz_json_response_decoder_reports_partial_success" {
           }
       }
     } else {
+      // A message without rejected spans is a warning on a full success.
       assert_eq(result, @sdk.ExportSuccess)
     }
     i = i + 1

@@ -899,7 +899,10 @@ pub fn decode_export_response_json(
   if pos != len {
     return malformed_response()
   }
-  if rejected != 0 || message != "" {
+  // A populated `partial_success` with no rejected spans is a warning on a
+  // fully accepted request. Per the OTLP specification the request must not
+  // be retried, and there is no failure to report.
+  if rejected > 0 {
     partial_success_failure(rejected, message)
   } else {
     @sdk.ExportSuccess

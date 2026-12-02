@@ -730,9 +730,11 @@ instead.
 
 ### Retries, timeouts, and compression
 
-HTTP 200 is never retried, but a `partial_success` payload is surfaced as an
-export failure (`ExportFailure("partial success: …")`) rather than as a
-success.
+HTTP 200 is never retried. A `partial_success` payload that rejects spans is
+surfaced as an export failure (`ExportFailure("partial success: …")`) rather
+than as a success. A `partial_success` that only carries a warning (zero
+rejected spans plus a message) is a successful export, as required by the OTLP
+specification.
 
 The retryable statuses are exactly the OTLP transient set: 429/502/503/504.
 Transport failures and those statuses are retried up to `max_retries`.

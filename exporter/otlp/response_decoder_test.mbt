@@ -15,11 +15,11 @@ test "decode_partial_success_rejected_spans" {
 }
 
 ///|
-test "decode_partial_success_error_message" {
+test "decode_warning_only_partial_success_is_success" {
   // ExportTraceServiceResponse { partial_success { error_message = "warn" } }
+  // A message without rejected spans is a warning on a fully accepted request.
   let body : Bytes = b"\x0a\x06\x12\x04warn"
-  let result = @otlp.decode_export_response(body)
-  assert_false(result.is_success())
+  assert_eq(@otlp.decode_export_response(body), @sdk.ExportSuccess)
 }
 
 ///|
