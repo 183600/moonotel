@@ -84,3 +84,36 @@ async test "timeout on the only attempt is reported as a timeout" {
     }
   }
 }
+
+///|
+async test "overall timeout bounds the wait between retries" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    let requests : Ref[Int32] = Ref(0)
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((_request, body, conn) => {
+        let _ = body.read_all()
+        requests.val = requests.val + 1
+        let headers : @http.Headers = Map([
+          (@http.CaseInsensitiveString("retry-after"), "60"),
+        ])
+        conn.send_response(503, "Service Unavailable", extra_headers=headers)
+      })
+    }
+    let config = @otlp.OtlpHttpConfig::new(
+      endpoint="http://127.0.0.1:\{port}",
+      timeout_millis=500,
+      max_retries=3,
+    )
+    let exporter = OtlpHttpAsyncExporter::new(config)
+    match exporter.export_batch([timeout_export_span()]) {
+      @sdk.ExportFailure(message) => {
+        assert_true(message.contains("OTLP export timed out"))
+        assert_true(message.contains("HTTP status 503"))
+      }
+      @sdk.ExportSuccess => fail("expected a timeout failure")
+    }
+    assert_eq(requests.val, 1)
+  }
+}
