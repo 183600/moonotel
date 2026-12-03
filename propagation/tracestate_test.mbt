@@ -242,3 +242,29 @@ test "inject_skips_tracestate_without_members" {
   assert_eq(carrier.get(@propagation.tracestate_header_name()), None)
   assert_true(carrier.get(@propagation.traceparent_header_name()) is Some(_))
 }
+
+///|
+test "inject_evicts_the_oldest_cached_tracestate" {
+  let first = "evict-first=v"
+  let carrier = @propagation.TextMapCarrier::new()
+  @propagation.inject(
+    tracestate_test_context().with_tracestate(first),
+    carrier,
+  )
+  assert_eq(carrier.get(@propagation.tracestate_header_name()), Some(first))
+  for i = 0; i < 128; i = i + 1 {
+    let state = "evict-" + i.to_string() + "=v"
+    let carrier = @propagation.TextMapCarrier::new()
+    @propagation.inject(
+      tracestate_test_context().with_tracestate(state),
+      carrier,
+    )
+    assert_eq(carrier.get(@propagation.tracestate_header_name()), Some(state))
+  }
+  let carrier = @propagation.TextMapCarrier::new()
+  @propagation.inject(
+    tracestate_test_context().with_tracestate(first),
+    carrier,
+  )
+  assert_eq(carrier.get(@propagation.tracestate_header_name()), Some(first))
+}
