@@ -1080,10 +1080,7 @@ fn declared_response_body_size(value : String) -> Int32? {
 // an encoded response without a trustworthy length keeps the size unknown.
 
 ///|
-fn response_body_size(
-  headers : @http.Headers,
-  body_size : Int32,
-) -> Int32? {
+fn response_body_size(headers : @http.Headers, body_size : Int32) -> Int32? {
   let declared : Int32? = match
     headers.get(@http.CaseInsensitiveString("content-length")) {
     Some(value) => declared_response_body_size(value)

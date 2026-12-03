@@ -17,12 +17,13 @@ let baggage_st_fragments : Array[String] = [
 
 ///|
 fn baggage_st_string(state : Ref[Int64], max_len : Int32) -> String {
-  let n = (baggage_st_next(state) & 0x7FFFFFFFFFFFFFFFL) % (max_len + 1).to_int64()
+  let n = (baggage_st_next(state) & 0x7FFFFFFFFFFFFFFFL) %
+    (max_len + 1).to_int64()
   let sb = StringBuilder()
   let mut i = 0
   while i < n.to_int() {
     let idx = ((baggage_st_next(state) & 0x7FFFFFFFFFFFFFFFL) %
-      baggage_st_fragments.length().to_int64()).to_int()
+    baggage_st_fragments.length().to_int64()).to_int()
     sb.write_string(baggage_st_fragments[idx])
     i = i + 1
   }

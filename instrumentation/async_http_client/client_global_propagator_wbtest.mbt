@@ -125,10 +125,7 @@ test "traced_headers_exposes_caller_headers_through_the_carrier_getter" {
     @context.Context::root(),
   )
   assert_eq(observed.val, Some("abc"))
-  assert_eq(
-    headers.get(@http.CaseInsensitiveString("x-probe")),
-    Some("1"),
-  )
+  assert_eq(headers.get(@http.CaseInsensitiveString("x-probe")), Some("1"))
   assert_eq(
     headers.get(@http.CaseInsensitiveString("x-request-id")),
     Some("abc"),

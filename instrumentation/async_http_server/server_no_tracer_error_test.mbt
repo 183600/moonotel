@@ -14,13 +14,17 @@ async test "handler errors without a tracer are re-raised and the server continu
     let port = server.addr.port()
     let raised : Ref[Bool] = Ref(false)
     group.spawn_bg(no_wait=true) <| () => {
-      @async_http_server.run_server_on(server, call => {
-        if call.path() == "/raise" {
-          raised.val = true
-          raise NoTracerHandlerBoom("boom")
-        }
-        call.respond(200, body="ok")
-      }, allow_failure=true)
+      @async_http_server.run_server_on(
+        server,
+        call => {
+          if call.path() == "/raise" {
+            raised.val = true
+            raise NoTracerHandlerBoom("boom")
+          }
+          call.respond(200, body="ok")
+        },
+        allow_failure=true,
+      )
     }
     let failed = try {
       let (_response, _body) = @http.get("http://127.0.0.1:\{port}/raise")

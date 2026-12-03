@@ -14,8 +14,7 @@ test "declared_response_body_size_accepts_digit_content_length" {
 test "declared_response_body_size_rejects_malformed_content_length" {
   for
     value in [
-      "", "  ", "+5", "-0", "-5", "1_0", "0x5", "5 5", "2147483648",
-      "9223372036854775808",
+      "", "  ", "+5", "-0", "-5", "1_0", "0x5", "5 5", "2147483648", "9223372036854775808",
     ] {
     assert_eq(declared_response_body_size(value), None)
   }

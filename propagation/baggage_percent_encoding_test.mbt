@@ -10,7 +10,8 @@ fn baggage_pe_rng_next(state : Ref[Int64]) -> Int64 {
 
 ///|
 fn baggage_pe_random_string(state : Ref[Int64], max_len : Int32) -> String {
-  let n = (baggage_pe_rng_next(state) & 0x7FFFFFFFFFFFFFFFL) % (max_len + 1).to_int64()
+  let n = (baggage_pe_rng_next(state) & 0x7FFFFFFFFFFFFFFFL) %
+    (max_len + 1).to_int64()
   let arr : Array[Char] = []
   let mut i = 0
   while i < n.to_int() {
@@ -81,7 +82,9 @@ test "baggage_pe_random_strings_lengths" {
         }
       }
       None =>
-        abort("decode of encoded failed on random string iteration " + i.to_string())
+        abort(
+          "decode of encoded failed on random string iteration " + i.to_string(),
+        )
     }
     i = i + 1
   }

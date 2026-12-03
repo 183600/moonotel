@@ -83,11 +83,12 @@ test "json_normalize_numeric_int64 accepts whole number forms" {
 
 ///|
 test "json_normalize_numeric_int64 rejects malformed numbers" {
-  for token in [
-    "", "-", ".5", "-.5", ".", "1.", "e1", "1e", "1e+", "1e-", "1e+x", "1e-x",
-    "1x", "1e2x", "1_0", "1..0", "1e1.0", "1.5", "10e-2", "1e-2",
-    "1e999999999", "1e-999999999",
-  ] {
+  for
+    token in [
+      "", "-", ".5", "-.5", ".", "1.", "e1", "1e", "1e+", "1e-", "1e+x", "1e-x",
+      "1x", "1e2x", "1_0", "1..0", "1e1.0", "1.5", "10e-2", "1e-2", "1e999999999",
+      "1e-999999999",
+    ] {
     assert_eq(json_normalize_numeric_int64(token), None)
   }
 }

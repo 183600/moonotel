@@ -5,10 +5,7 @@ struct DefaultsProcessor {
 }
 
 ///|
-pub impl @sdk.SpanProcessor for DefaultsProcessor with fn on_start(
-  self,
-  _span,
-) {
+pub impl @sdk.SpanProcessor for DefaultsProcessor with fn on_start(self, _span) {
   let _ = self
 }
 
@@ -40,15 +37,15 @@ pub extend DefaultsProcessor with @sdk.SpanProcessor::{
 
 ///|
 test "span_processor_defaults_are_no_ops" {
-  let processor : DefaultsProcessor = { flushes: Ref(0), shutdowns: Ref(0) }
+  let processor : DefaultsProcessor = { flushes: Ref(0), shutdowns: Ref(0), }
   assert_false(processor.is_draining())
   processor.drain_before_shutdown()
   let called : Ref[Bool] = Ref(false)
   processor.set_shutdown_completion(() => called.val = true)
   assert_false(called.val)
-  let provider = @sdk.TracerProviderSdk::new(
-    service_name="processor-defaults",
-  ).with_span_processor(processor)
+  let provider = @sdk.TracerProviderSdk::new(service_name="processor-defaults").with_span_processor(
+    processor,
+  )
   provider.force_flush()
   provider.shutdown()
   assert_true(provider.is_shutdown())

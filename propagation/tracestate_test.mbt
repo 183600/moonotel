@@ -247,10 +247,7 @@ test "inject_skips_tracestate_without_members" {
 test "inject_evicts_the_oldest_cached_tracestate" {
   let first = "evict-first=v"
   let carrier = @propagation.TextMapCarrier::new()
-  @propagation.inject(
-    tracestate_test_context().with_tracestate(first),
-    carrier,
-  )
+  @propagation.inject(tracestate_test_context().with_tracestate(first), carrier)
   assert_eq(carrier.get(@propagation.tracestate_header_name()), Some(first))
   for i = 0; i < 128; i = i + 1 {
     let state = "evict-" + i.to_string() + "=v"
@@ -262,9 +259,6 @@ test "inject_evicts_the_oldest_cached_tracestate" {
     assert_eq(carrier.get(@propagation.tracestate_header_name()), Some(state))
   }
   let carrier = @propagation.TextMapCarrier::new()
-  @propagation.inject(
-    tracestate_test_context().with_tracestate(first),
-    carrier,
-  )
+  @propagation.inject(tracestate_test_context().with_tracestate(first), carrier)
   assert_eq(carrier.get(@propagation.tracestate_header_name()), Some(first))
 }

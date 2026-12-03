@@ -187,10 +187,7 @@ test "split_url_handles_absolute_uris_without_authority" {
   // Schemeless `host:port` spellings keep their authority meaning.
   assert_eq(split_url("localhost:8080/items"), ("localhost", 8080))
   assert_eq(split_url("example.com:8080/items"), ("example.com", 8080))
-  assert_eq(
-    split_url("example.com:not-a-port/items"),
-    ("example.com", -1),
-  )
+  assert_eq(split_url("example.com:not-a-port/items"), ("example.com", -1))
 }
 
 ///|

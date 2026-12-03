@@ -53,9 +53,9 @@ async test "client span omits server attributes for a relative URL" {
 async test "connect span falls back when the URL has no usable authority" {
   let exporter : RelativeUrlRecordingExporter = { spans: Ref([]), }
   let processor : &@sdk.SpanProcessor = @sdk.SimpleSpanProcessor::new(exporter)
-  let provider = @sdk.TracerProviderSdk::new(service_name="connect-fallback-test").with_span_processor(
-    processor,
-  )
+  let provider = @sdk.TracerProviderSdk::new(
+    service_name="connect-fallback-test",
+  ).with_span_processor(processor)
   let tracer = provider.get_tracer("connect-fallback-test")
   let failed = try {
     let (_response, _body) = @async_http_client.connect(
@@ -80,9 +80,9 @@ async test "connect span falls back when the URL has no usable authority" {
 async test "client span keeps the scheme and path for an authority-less absolute URI" {
   let exporter : RelativeUrlRecordingExporter = { spans: Ref([]), }
   let processor : &@sdk.SpanProcessor = @sdk.SimpleSpanProcessor::new(exporter)
-  let provider = @sdk.TracerProviderSdk::new(service_name="authority-less-url-test").with_span_processor(
-    processor,
-  )
+  let provider = @sdk.TracerProviderSdk::new(
+    service_name="authority-less-url-test",
+  ).with_span_processor(processor)
   let tracer = provider.get_tracer("authority-less-url-test")
   let failed = try {
     let (_response, _body) = @async_http_client.get(

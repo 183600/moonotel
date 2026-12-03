@@ -31,10 +31,7 @@ test "split_url_path_query_handles_valid_schemes" {
 
 ///|
 test "split_url_path_query_handles_absolute_uris_without_authority" {
-  assert_eq(
-    split_url_path_query("http:/items?q=1#frag"),
-    ("/items", "q=1"),
-  )
+  assert_eq(split_url_path_query("http:/items?q=1#frag"), ("/items", "q=1"))
   assert_eq(split_url_path_query("https:/items#frag"), ("/items", ""))
   assert_eq(split_url_path_query("http:?q=1"), ("", "q=1"))
   assert_eq(split_url_path_query("http:"), ("", ""))

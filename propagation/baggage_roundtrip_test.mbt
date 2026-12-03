@@ -10,7 +10,8 @@ fn baggage_rt_next(state : Ref[Int64]) -> Int64 {
 
 ///|
 fn baggage_rt_string(state : Ref[Int64], max_len : Int32) -> String {
-  let n = (baggage_rt_next(state) & 0x7FFFFFFFFFFFFFFFL) % (max_len + 1).to_int64()
+  let n = (baggage_rt_next(state) & 0x7FFFFFFFFFFFFFFFL) %
+    (max_len + 1).to_int64()
   let arr : Array[Char] = []
   let mut i = 0
   while i < n.to_int() {
@@ -28,7 +29,8 @@ fn baggage_rt_token(state : Ref[Int64]) -> String {
   let arr : Array[Char] = []
   let mut i = 0
   while i < n {
-    let idx = ((baggage_rt_next(state) & 0x7FFFFFFFFFFFFFFFL) % alphabet.length().to_int64()).to_int()
+    let idx = ((baggage_rt_next(state) & 0x7FFFFFFFFFFFFFFFL) %
+    alphabet.length().to_int64()).to_int()
     arr.push(alphabet[idx].unsafe_to_char())
     i = i + 1
   }
@@ -50,7 +52,8 @@ test "baggage_rt_random_entries_roundtrip" {
   while iteration < 5000 {
     let entries : Array[@propagation.BaggageEntry] = []
     let expected : Array[@propagation.BaggageEntry] = []
-    let member_count = 1 + ((baggage_rt_next(state) & 0x7FFFFFFFFFFFFFFFL) % 4).to_int()
+    let member_count = 1 +
+      ((baggage_rt_next(state) & 0x7FFFFFFFFFFFFFFFL) % 4).to_int()
     let mut m = 0
     while m < member_count {
       let key = baggage_rt_token(state) + m.to_string()
@@ -63,15 +66,18 @@ test "baggage_rt_random_entries_roundtrip" {
         let property_key = baggage_rt_token(state) + p.to_string()
         let property_value = baggage_rt_string(state, 3)
         properties.push((property_key, property_value))
-        expected_properties.push((
-          property_key,
-          baggage_rt_sanitize(property_value),
-        ))
+        expected_properties.push(
+          (property_key, baggage_rt_sanitize(property_value)),
+        )
         p = p + 1
       }
       entries.push(@propagation.BaggageEntry::new(key, value, properties~))
       expected.push(
-        @propagation.BaggageEntry::new(key, baggage_rt_sanitize(value), properties=expected_properties),
+        @propagation.BaggageEntry::new(
+          key,
+          baggage_rt_sanitize(value),
+          properties=expected_properties,
+        ),
       )
       m = m + 1
     }

@@ -602,10 +602,7 @@ fn remove_trace_context(carrier : TextMapCarrier) -> Unit {
 // when the context cannot be serialized, after clearing both trace headers.
 
 ///|
-fn write_traceparent(
-  sc : @api.SpanContext,
-  carrier : TextMapCarrier,
-) -> Bool {
+fn write_traceparent(sc : @api.SpanContext, carrier : TextMapCarrier) -> Bool {
   if !sc.is_valid() {
     remove_trace_context(carrier)
     return false
