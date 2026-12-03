@@ -66,14 +66,14 @@ pub fn SpanLimits::new(
 
 ///|
 pub fn SpanLimits::unlimited() -> SpanLimits {
-  {
-    attribute_count_limit: -1,
-    event_count_limit: -1,
-    link_count_limit: -1,
-    event_attribute_count_limit: -1,
-    link_attribute_count_limit: -1,
-    attribute_value_length_limit: -1,
-  }
+  SpanLimits::new(
+    attribute_count_limit=-1,
+    event_count_limit=-1,
+    link_count_limit=-1,
+    event_attribute_count_limit=-1,
+    link_attribute_count_limit=-1,
+    attribute_value_length_limit=-1,
+  )
 }
 
 // Maximum number of attributes recorded on one span (-1 = no limit).
@@ -118,15 +118,19 @@ pub fn SpanLimits::attribute_value_length_limit(self : SpanLimits) -> Int32 {
   self.attribute_value_length_limit
 }
 
-// Read a non-negative integer from `name`, falling back to the generic
-// `OTEL_ATTRIBUTE_COUNT_LIMIT` (then to 128) when the specific variable is
-// absent, empty, malformed or negative.
+// Read a non-negative integer from `name`, falling back to `fallback_name`
+// (then to `default`) when the specific variable is absent, empty, malformed
+// or negative.
 
 ///|
-fn env_attribute_count_limit(name : String) -> Int32 {
+fn env_limit_with_fallback(
+  name : String,
+  fallback_name : String,
+  default : Int32,
+) -> Int32 {
   match parse_env_non_negative_int(name) {
     Some(value) => value
-    None => env_non_negative_int("OTEL_ATTRIBUTE_COUNT_LIMIT", 128)
+    None => env_non_negative_int(fallback_name, default)
   }
 }
 
@@ -149,23 +153,21 @@ fn env_attribute_count_limit(name : String) -> Int32 {
 
 ///|
 pub fn SpanLimits::from_env() -> SpanLimits {
-  let attribute_value_length_limit = match
-    parse_env_non_negative_int("OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT") {
-    Some(value) => value
-    None => env_non_negative_int("OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT", -1)
-  }
   {
-    attribute_count_limit: env_attribute_count_limit(
-      "OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT",
+    attribute_count_limit: env_limit_with_fallback(
+      "OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT", "OTEL_ATTRIBUTE_COUNT_LIMIT", 128,
     ),
     event_count_limit: env_non_negative_int("OTEL_SPAN_EVENT_COUNT_LIMIT", 128),
     link_count_limit: env_non_negative_int("OTEL_SPAN_LINK_COUNT_LIMIT", 128),
-    event_attribute_count_limit: env_attribute_count_limit(
-      "OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT",
+    event_attribute_count_limit: env_limit_with_fallback(
+      "OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT", "OTEL_ATTRIBUTE_COUNT_LIMIT", 128,
     ),
-    link_attribute_count_limit: env_attribute_count_limit(
-      "OTEL_LINK_ATTRIBUTE_COUNT_LIMIT",
+    link_attribute_count_limit: env_limit_with_fallback(
+      "OTEL_LINK_ATTRIBUTE_COUNT_LIMIT", "OTEL_ATTRIBUTE_COUNT_LIMIT", 128,
     ),
-    attribute_value_length_limit,
+    attribute_value_length_limit: env_limit_with_fallback(
+      "OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT", "OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT",
+      -1,
+    ),
   }
 }

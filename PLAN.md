@@ -418,8 +418,8 @@ OTLP 编码器为 protobuf 和 JSON 各自实现，响应解析器分别处理�
 - headers、timeout、service name 以及 signal-specific 变量按 OpenTelemetry
   约定读取，signal-specific 变量优先。
 - 程序化配置与直接组装公开字段的配置使用同一套归一化逻辑：空白 endpoint 视为
-  未设置，空白 protocol/compression 回退到默认值，负数 timeout/retries 有明确
-  含义。
+  未设置；空白 protocol/compression 回退到 `http/protobuf` / `none`；负数
+  timeout 回退到 10s，负数 retries 归零；timeout 为 0 表示不设超时。
 - `OtlpHttpConfig::with_endpoint_override` 与 `with_headers` 返回新配置：前者
   在非空时替换 base endpoint 并清除 `traces_endpoint`，后者按名称大小写不敏感
   地合并 headers。
@@ -436,6 +436,19 @@ OTLP 编码器为 protobuf 和 JSON 各自实现，响应解析器分别处理�
 显式 `headers` 与环境 headers 合并而不是整体替换：同名 header 按大小写不敏感
 覆盖，其余环境 header 保留。显式非空 `endpoint` 会同时清除环境中的
 `traces_endpoint`，确保请求发送到调用方指定的 base URL。
+
+例如，下面的配置会把空白 endpoint、负 timeout 和负 retries 归一化为默认值：
+
+```moonbit
+let config = @otlp.OtlpHttpConfig::new(
+  endpoint="  ",
+  timeout_millis=-1,
+  max_retries=-1,
+)
+// endpoint -> http://localhost:4318
+// timeout_millis -> 10000
+// max_retries -> 0
+```
 
 ### 6.3 请求、重试与超时
 
@@ -570,7 +583,10 @@ CI 同时运行默认与 native 目标，确保 async 埋点和 exporter 不只�
 - 环境变量变化：更新 README 的配置表和本文档 6.2。
 - 目标支持变化：更新 README 的 Packages 表与本文档的目标矩阵。
 - 新增、删除或移动包/源文件：同步本文档第 2 节分层表与第 3 节目录树。
-- 用户可见示例变化：同步 `sdk/readme_usage_test.mbt` 或新增可编译测试。
+- 用户可见示例变化：同步 `sdk/readme_usage_test.mbt` 或新增可编译测试；
+  关键示例（尤其是 Getting started）必须保持可编译。
+- README 面向使用者，优先给出可执行步骤、默认值与可复制示例；实现细节和
+  维护约定留在本文档。
 - 行为变化：先补回归测试，再更新文档。
 
 新增或修改环境变量时，按以下顺序处理：

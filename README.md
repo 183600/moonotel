@@ -108,6 +108,7 @@ described below.
 - [OTLP/HTTP export](#otlphttp-export)
   - [Endpoints](#endpoints)
   - [Environment variables](#environment-variables)
+  - [Configuration precedence](#configuration-precedence)
   - [Headers](#headers)
   - [Retries, timeouts, and compression](#retries-timeouts-and-compression)
   - [Message size limits](#message-size-limits)
@@ -699,10 +700,46 @@ exporter rejects it rather than sending an uncompressed body under a
 and every wait between retries. The synchronous exporter runs whatever
 `Transport` you inject, so the transport is expected to enforce any deadline.
 
-The signal-specific `OTEL_EXPORTER_OTLP_TRACES_HEADERS`,
-`OTEL_EXPORTER_OTLP_TRACES_COMPRESSION`, `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`
-and `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` variables take precedence over their
-generic counterparts.
+The signal-specific variables take precedence over their generic counterparts:
+
+| Trace-specific variable | Generic fallback |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` (base URL; `/v1/traces` is appended) |
+| `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | `OTEL_EXPORTER_OTLP_HEADERS` |
+| `OTEL_EXPORTER_OTLP_TRACES_COMPRESSION` | `OTEL_EXPORTER_OTLP_COMPRESSION` |
+| `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` | `OTEL_EXPORTER_OTLP_PROTOCOL` |
+| `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` | `OTEL_EXPORTER_OTLP_TIMEOUT` |
+
+### Configuration precedence
+
+Values are resolved from highest to lowest priority:
+
+| Priority | Source | Example | Notes |
+| --- | --- | --- | --- |
+| 1 | Explicit arguments | `setup(endpoint=..., headers=...)` | A blank endpoint is treated as unset |
+| 2 | Trace-specific environment | `OTEL_EXPORTER_OTLP_TRACES_*` | Overrides the matching generic variable |
+| 3 | Generic environment | `OTEL_EXPORTER_OTLP_*` | Supplies endpoint, headers, protocol, compression and timeout |
+| 4 | Built-in defaults | `http://localhost:4318`, `http/protobuf`, `none`, 10s | Used only when no higher source supplies a valid value |
+
+Explicit headers are merged into the environment headers rather than replacing
+them: same-named entries are replaced case-insensitively, while unrelated
+environment headers remain. A non-blank explicit endpoint also clears the
+signal-specific `traces_endpoint`, so the request goes to the supplied base URL.
+
+The same rules apply whether the configuration comes from the environment,
+from `OtlpHttpConfig::new`, or from a struct assembled directly from its public
+fields. For example:
+
+```moonbit
+let config = @otlp.OtlpHttpConfig::new(
+  endpoint="https://collector.example.com:4318",
+  headers=Map([("Authorization", "Bearer example")]),
+  timeout_millis=5000,
+  max_retries=2,
+)
+```
+
+Pass the result to `OtlpHttpExporter::new` or `@otlp_async.export_spans`.
 
 ### Headers
 

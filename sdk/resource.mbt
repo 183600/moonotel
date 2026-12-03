@@ -178,6 +178,13 @@ fn parse_resource_attributes(
   }
 }
 
+// Whether `value` contains non-whitespace text.
+
+///|
+fn is_non_blank(value : String) -> Bool {
+  value.trim() != ""
+}
+
 // Resolve the service name from the explicit argument, `OTEL_SERVICE_NAME`
 // and the `service.name` resource attribute, in that order. Blank values are
 // treated as unset, as required by the OpenTelemetry specification.
@@ -188,15 +195,15 @@ fn resolve_service_name(
   resource : Map[String, AttributeValue],
 ) -> String {
   match service_name {
-    Some(value) => if value.trim() != "" { return value }
+    Some(value) => if is_non_blank(value) { return value }
     None => ()
   }
   match @env.get_env_var("OTEL_SERVICE_NAME") {
-    Some(value) => if value.trim() != "" { return value }
+    Some(value) => if is_non_blank(value) { return value }
     None => ()
   }
   match resource.get(SERVICE_NAME) {
-    Some(StringValue(existing)) => if existing.trim() != "" { return existing }
+    Some(StringValue(existing)) => if is_non_blank(existing) { return existing }
     _ => ()
   }
   "unknown_service"
@@ -336,7 +343,7 @@ pub fn Resource::merge(self : Resource, other : Resource) -> Resource {
 pub fn Resource::service_name(self : Resource) -> String {
   match self.attributes.get(SERVICE_NAME) {
     Some(StringValue(name)) =>
-      if name.trim() != "" {
+      if is_non_blank(name) {
         name
       } else {
         "unknown_service"

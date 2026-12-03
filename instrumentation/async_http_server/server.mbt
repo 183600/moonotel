@@ -295,13 +295,11 @@ fn is_scheme_char(code : Int32) -> Bool {
   code == 0x2E
 }
 
-// End of a valid absolute-URI scheme at the start of `path`, just past its
-// `://` separator. An absolute request target may use any registered scheme,
-// not only `http`/`https`; treating an unknown scheme as an ordinary path
-// would leave its userinfo in `url.path` and ignore its authority.
+// Index of the `:` that terminates a valid URI scheme at the start of `path`,
+// or `None` when the target does not start with a valid scheme.
 
 ///|
-fn absolute_target_scheme_end(path : String) -> Int32? {
+fn absolute_target_scheme_colon(path : String) -> Int32? {
   let len = path.length()
   if len == 0 || !is_scheme_start(path.unsafe_get(0).to_int()) {
     return None
@@ -310,13 +308,7 @@ fn absolute_target_scheme_end(path : String) -> Int32? {
   while i < len {
     let code = path.unsafe_get(i).to_int()
     if code == 0x3A {
-      // `:`
-      if i + 2 < len &&
-        path.unsafe_get(i + 1).to_int() == 0x2F &&
-        path.unsafe_get(i + 2).to_int() == 0x2F {
-        return Some(i + 3)
-      }
-      return None
+      return Some(i)
     }
     if !is_scheme_char(code) {
       return None
@@ -326,6 +318,26 @@ fn absolute_target_scheme_end(path : String) -> Int32? {
   None
 }
 
+// End of a valid absolute-URI scheme at the start of `path`, just past its
+// `://` separator. An absolute request target may use any registered scheme,
+// not only `http`/`https`; treating an unknown scheme as an ordinary path
+// would leave its userinfo in `url.path` and ignore its authority.
+
+///|
+fn absolute_target_scheme_end(path : String) -> Int32? {
+  match absolute_target_scheme_colon(path) {
+    Some(colon) =>
+      if colon + 2 < path.length() &&
+        path.unsafe_get(colon + 1).to_int() == 0x2F &&
+        path.unsafe_get(colon + 2).to_int() == 0x2F {
+        Some(colon + 3)
+      } else {
+        None
+      }
+    None => None
+  }
+}
+
 // End of a valid absolute-URI scheme followed by a single `:` with no
 // authority separator. The colon must be followed by `/`, `?`, `#` or the end
 // of the target, so a schemeless `host:port` spelling (including an
@@ -333,34 +345,24 @@ fn absolute_target_scheme_end(path : String) -> Int32? {
 
 ///|
 fn absolute_target_scheme_colon_end(path : String) -> Int32? {
-  let len = path.length()
-  if len == 0 || !is_scheme_start(path.unsafe_get(0).to_int()) {
-    return None
-  }
-  let mut i = 1
-  while i < len {
-    let code = path.unsafe_get(i).to_int()
-    if code == 0x3A {
-      let after = i + 1
-      if after < len {
+  match absolute_target_scheme_colon(path) {
+    Some(colon) => {
+      let after = colon + 1
+      if after < path.length() {
         let next = path.unsafe_get(after).to_int()
         if next != 0x2F && next != 0x3F && next != 0x23 {
           return None
         }
         if next == 0x2F &&
-          after + 1 < len &&
+          after + 1 < path.length() &&
           path.unsafe_get(after + 1).to_int() == 0x2F {
           return None
         }
       }
-      return Some(after)
+      Some(after)
     }
-    if !is_scheme_char(code) {
-      return None
-    }
-    i = i + 1
+    None => None
   }
-  None
 }
 
 ///|

@@ -233,11 +233,6 @@ fn civil_date_from_days(days : Int64) -> (Int32, Int32, Int32) {
   (year.to_int(), month.to_int(), day.to_int())
 }
 
-///|
-fn civil_year_from_days(days : Int64) -> Int32 {
-  civil_date_from_days(days).0
-}
-
 // The current UTC date and time, used to compare an RFC 850 timestamp against
 // the RFC 9110 50-year window.
 
@@ -261,8 +256,7 @@ fn current_utc_datetime() -> (Int32, Int32, Int32, Int32, Int32, Int32) {
 
 ///|
 fn current_utc_year() -> Int32 {
-  let now_seconds = (@env.now() / 1000).reinterpret_as_int64()
-  civil_year_from_days(now_seconds / 86400L)
+  current_utc_datetime().0
 }
 
 // Expand an RFC 850 two-digit year following the RFC 9110 rule: a timestamp
@@ -768,7 +762,7 @@ async fn post_trace_request_with_headers(
 ) -> @sdk.ExportResult {
   let json = @otlp.is_json_protocol(config.protocol)
   let url = config.request_url()
-  let max_retries = if config.max_retries < 0 { 0 } else { config.max_retries }
+  let max_retries = config.effective_max_retries()
   let timeout = config.effective_timeout_millis()
   // The OTLP exporter timeout is one overall budget for the whole export: it
   // covers every request attempt and every wait between retries and is never
@@ -916,7 +910,7 @@ fn prepare_trace_body(
     )
   }
   let compression = @otlp.effective_compression(config.compression)
-  let gzip = compression == "gzip"
+  let gzip = is_gzip_compression(compression)
   if !gzip && compression != "none" {
     return Rejected(
       @sdk.ExportFailure("unsupported OTLP compression: " + config.compression),

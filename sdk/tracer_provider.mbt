@@ -601,11 +601,11 @@ pub fn global_tracer_provider() -> TracerProviderSdk? {
 // disabled and the spans they create are non-recording.
 
 ///|
-let noop_provider : Ref[TracerProviderSdk?] = Ref(None)
+let no_op_provider_cache : Ref[TracerProviderSdk?] = Ref(None)
 
 ///|
 pub fn no_op_tracer_provider() -> TracerProviderSdk {
-  match noop_provider.val {
+  match no_op_provider_cache.val {
     Some(provider) => provider
     None => {
       let provider = TracerProviderSdk::from_parts(
@@ -615,7 +615,7 @@ pub fn no_op_tracer_provider() -> TracerProviderSdk {
         SpanLimits::new(),
         true,
       )
-      noop_provider.val = Some(provider)
+      no_op_provider_cache.val = Some(provider)
       provider
     }
   }

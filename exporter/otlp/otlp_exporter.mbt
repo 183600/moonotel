@@ -76,6 +76,31 @@ const DEFAULT_MAX_RETRIES : Int32 = 3
 ///|
 const DEFAULT_TIMEOUT_MILLIS : Int32 = 10000
 
+// Normalize a programmatic timeout. Zero explicitly disables the timeout and
+// a negative value falls back to the default; the same rule is applied by the
+// constructor, `effective_timeout_millis` and configs built from public fields.
+
+///|
+fn normalize_timeout_millis(value : Int32) -> Int32 {
+  if value < 0 {
+    DEFAULT_TIMEOUT_MILLIS
+  } else {
+    value
+  }
+}
+
+// Normalize a programmatic retry count. Negative values mean "no retries", as
+// documented by `OtlpHttpConfig::new`.
+
+///|
+fn normalize_max_retries(value : Int32) -> Int32 {
+  if value < 0 {
+    0
+  } else {
+    value
+  }
+}
+
 // Default maximum sizes of OTLP request and response messages, in bytes.
 
 ///|
@@ -143,18 +168,26 @@ fn is_recognized_protocol(value : String) -> Bool {
   normalized == OTLP_HTTP_JSON_PROTOCOL
 }
 
+// Normalize an enum-valued setting and substitute `default` when it is blank.
+// Protocol and compression use the same rule, differing only in the default.
+
+///|
+fn effective_enum(value : String, default : String) -> String {
+  let normalized = normalize_enum(value)
+  if normalized == "" {
+    default
+  } else {
+    normalized
+  }
+}
+
 // The protocol actually used for an export. A blank programmatic value falls
 // back to the OTLP default (`http/protobuf`), matching `OtlpHttpConfig::new`
 // and the environment-variable path even when the config was built directly.
 
 ///|
 pub fn effective_protocol(protocol : String) -> String {
-  let normalized = normalize_enum(protocol)
-  if normalized == "" {
-    OTLP_HTTP_PROTOBUF_PROTOCOL
-  } else {
-    normalized
-  }
+  effective_enum(protocol, OTLP_HTTP_PROTOBUF_PROTOCOL)
 }
 
 // The compression actually used for an export. A blank programmatic value
@@ -162,12 +195,7 @@ pub fn effective_protocol(protocol : String) -> String {
 
 ///|
 pub fn effective_compression(compression : String) -> String {
-  let normalized = normalize_enum(compression)
-  if normalized == "" {
-    "none"
-  } else {
-    normalized
-  }
+  effective_enum(compression, "none")
 }
 
 // A trimmed copy of `value`, or `None` when the value is blank. Programmatic
@@ -190,11 +218,17 @@ fn non_blank_trimmed(value : StringView) -> String? {
 
 ///|
 pub fn OtlpHttpConfig::effective_timeout_millis(self : OtlpHttpConfig) -> Int32 {
-  if self.timeout_millis < 0 {
-    DEFAULT_TIMEOUT_MILLIS
-  } else {
-    self.timeout_millis
-  }
+  normalize_timeout_millis(self.timeout_millis)
+}
+
+// The retry count actually used for an export. A negative programmatic value
+// means no retries, matching `OtlpHttpConfig::new`; this matters for a config
+// built directly from the public fields, which has not passed through the
+// constructor.
+
+///|
+pub fn OtlpHttpConfig::effective_max_retries(self : OtlpHttpConfig) -> Int32 {
+  normalize_max_retries(self.max_retries)
 }
 
 ///|
@@ -359,18 +393,10 @@ pub fn OtlpHttpConfig::new(
       Some(values) => valid_header_snapshot(values)
       None => Map([])
     },
-    timeout_millis: if timeout < 0 {
-      DEFAULT_TIMEOUT_MILLIS
-    } else {
-      timeout
-    },
+    timeout_millis: normalize_timeout_millis(timeout),
     compression,
     protocol,
-    max_retries: if retries < 0 {
-      0
-    } else {
-      retries
-    },
+    max_retries: normalize_max_retries(retries),
   }
 }
 
@@ -753,13 +779,13 @@ fn path_and_suffix(endpoint : String) -> (String, String) {
   (endpoint[:cut].to_owned(), endpoint[cut:].to_owned())
 }
 
-// The path component of an absolute or network-path URL. The authority must
-// not be mistaken for the path: `http://v1/traces` has path `/traces`, not
-// `/v1/traces`. A URL without a recognizable authority is returned unchanged.
+// Index just past the authority introducer of an absolute or network-path
+// URL (`scheme://` or `//`), or `None` when the text has no recognizable
+// authority.
 
 ///|
-fn url_path_component(url : String) -> String {
-  let authority_start = if url.has_prefix("//") {
+fn url_authority_start(url : String) -> Int32? {
+  if url.has_prefix("//") {
     Some(2)
   } else {
     match scheme_colon_index(url) {
@@ -767,7 +793,15 @@ fn url_path_component(url : String) -> String {
       None => None
     }
   }
-  match authority_start {
+}
+
+// The path component of an absolute or network-path URL. The authority must
+// not be mistaken for the path: `http://v1/traces` has path `/traces`, not
+// `/v1/traces`. A URL without a recognizable authority is returned unchanged.
+
+///|
+fn url_path_component(url : String) -> String {
+  match url_authority_start(url) {
     Some(start) => {
       let rest = url[start:]
       match rest.find("/") {
@@ -788,25 +822,16 @@ fn with_root_path(url : String) -> String {
   let (path, suffix) = path_and_suffix(url)
   // A network-path reference (`//host:4318`) also has an authority but no
   // path. Add the root path for it, just like an absolute URL.
-  if path.has_prefix("//") {
-    let after_authority = path[2:]
-    if after_authority.find("/") is None {
-      path + "/" + suffix
-    } else {
-      url
-    }
-  } else {
-    match scheme_colon_index(path) {
-      Some(colon) => {
-        let after_scheme = path[colon + 3:]
-        if after_scheme.find("/") is None {
-          path + "/" + suffix
-        } else {
-          url
-        }
+  match url_authority_start(path) {
+    Some(start) => {
+      let after_authority = path[start:]
+      if after_authority.find("/") is None {
+        path + "/" + suffix
+      } else {
+        url
       }
-      None => url
     }
+    None => url
   }
 }
 
@@ -1187,11 +1212,7 @@ pub fn OtlpHttpExporter::export_spans_http(
   }
   let url = self.url
   let headers = self.headers
-  let max_retries = if self.config.max_retries < 0 {
-    0
-  } else {
-    self.config.max_retries
-  }
+  let max_retries = self.config.effective_max_retries()
   let mut attempt = 0
   let mut last_failure = ""
   while attempt <= max_retries {
