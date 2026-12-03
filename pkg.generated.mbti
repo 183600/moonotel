@@ -54,6 +54,10 @@ pub const NETWORK_PROTOCOL_VERSION : String = "network.protocol.version"
 
 pub const NETWORK_TRANSPORT : String = "network.transport"
 
+pub const OTLP_DEFAULT_MAX_REQUEST_SIZE : Int32 = 67108864
+
+pub const OTLP_DEFAULT_MAX_RESPONSE_SIZE : Int32 = 4194304
+
 pub const OTLP_HTTP_JSON_PROTOCOL : String = "http/json"
 
 pub const OTLP_HTTP_PROTOBUF_PROTOCOL : String = "http/protobuf"
@@ -116,7 +120,13 @@ pub fn decode_export_response(Bytes, max_size? : Int32) -> @sdk.ExportResult
 
 pub fn decode_export_response_json(Bytes, max_size? : Int32) -> @sdk.ExportResult
 
+pub fn default_user_agent() -> String
+
 pub fn detach(@context.Context) -> Unit
+
+pub fn effective_compression(String) -> String
+
+pub fn effective_protocol(String) -> String
 
 pub fn encode_trace_request(Array[@sdk.SpanData]) -> Bytes
 
@@ -164,6 +174,8 @@ pub fn inject_with_tracestate(@api.SpanContext, String?, @propagation.TextMapCar
 
 pub fn invalid_span_context() -> @api.SpanContext
 
+pub fn is_json_protocol(String) -> Bool
+
 pub fn is_supported_protocol(String) -> Bool
 
 pub fn is_valid_http_header_name(StringView) -> Bool
@@ -173,6 +185,8 @@ pub fn is_valid_http_header_value(String) -> Bool
 pub fn is_zero(Array[Int32]) -> Bool
 
 pub fn no_op_tracer_provider() -> @sdk.TracerProviderSdk
+
+pub fn normalize_size_limit(Int32?, Int32) -> Int32
 
 pub fn parse_baggage(String) -> Array[(String, String)]
 
@@ -190,7 +204,11 @@ pub fn percent_encoded_length(String) -> Int32
 
 pub fn redact_sensitive_query_string(String) -> String
 
+pub fn request_size_limit_failure(Int32) -> @sdk.ExportResult
+
 pub fn reset_global_propagator() -> Unit
+
+pub fn response_size_limit_failure(Int32) -> @sdk.ExportResult
 
 pub fn sampling_decision_drop() -> @sdk.SamplingDecision
 
