@@ -22,4 +22,9 @@ if grep -q '^# yourname/' README.md; then
   exit 1
 fi
 
+if ! moon fmt --check; then
+  echo "error: MoonBit sources are not formatted; run 'moon fmt'" >&2
+  exit 1
+fi
+
 echo "repository hygiene: ok"

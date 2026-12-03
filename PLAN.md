@@ -543,6 +543,7 @@ collector，默认地址为 `http://localhost:4318`。
 提交前运行：
 
 ```sh
+moon fmt --check
 moon check
 moon test
 moon check --target native
@@ -559,7 +560,8 @@ bash scripts/check-hygiene.sh
 | 提交或发起 PR 前 | 上述全部，再加 `bash scripts/check-hygiene.sh` |
 
 CI 同时运行默认与 native 目标，确保 async 埋点和 exporter 不只是被声明，而是
-真正编译和测试过。hygiene 脚本阻止临时探针文件与脚手架占位符进入仓库。
+真正编译和测试过；`moon fmt --check` 阻止未格式化代码进入仓库。hygiene 脚本
+阻止临时探针文件与脚手架占位符进入仓库。
 
 文档同步清单：
 

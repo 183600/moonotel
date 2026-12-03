@@ -972,6 +972,7 @@ explicit names: a wildcard also captures headers such as `Authorization` and
 
 ```sh
 moon update
+moon fmt --check
 moon check
 moon test
 moon check --target native
@@ -983,9 +984,9 @@ The async instrumentation and exporter packages target native and wasm. The
 default wasm target compiles and tests them, and `moon check --target native` /
 `moon test --target native` cover the native backend; the wasm-gc backend does
 not support these packages. The push/PR workflow `.github/workflows/ci.yml`
-runs both the default and native checks plus `scripts/check-hygiene.sh`, so a
-green CI means both backends were compiled and tested and the repository
-hygiene checks passed.
+runs both the default and native checks, `moon fmt --check`, and
+`scripts/check-hygiene.sh`, so a green CI means both backends were compiled and
+tested, formatting is clean, and the repository hygiene checks passed.
 
 ## Development
 
