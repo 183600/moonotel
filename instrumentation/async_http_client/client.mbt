@@ -1075,12 +1075,16 @@ fn declared_response_body_size(value : String) -> Int32? {
 
 // Choose the `http.response.body.size` value. `Content-Length` describes the
 // message body only when no `Transfer-Encoding` is present: RFC 9112 requires
-// recipients to ignore it when a transfer coding is applied. The transport
-// removes `Content-Length` when it transparently decompresses a response, so
-// an encoded response without a trustworthy length keeps the size unknown.
+// recipients to ignore it when a transfer coding is applied, so the size read
+// by the transport is authoritative. The transport removes `Content-Length`
+// when it transparently decompresses a response, so an encoded response
+// without a trustworthy length keeps the size unknown.
 
 ///|
 fn response_body_size(headers : @http.Headers, body_size : Int32) -> Int32? {
+  if headers.get(@http.CaseInsensitiveString("transfer-encoding")) is Some(_) {
+    return Some(body_size)
+  }
   let declared : Int32? = match
     headers.get(@http.CaseInsensitiveString("content-length")) {
     Some(value) => declared_response_body_size(value)
@@ -1094,9 +1098,6 @@ fn response_body_size(headers : @http.Headers, body_size : Int32) -> Int32? {
   }
   if encoded && declared is None {
     return None
-  }
-  if headers.get(@http.CaseInsensitiveString("transfer-encoding")) is Some(_) {
-    return Some(body_size)
   }
   Some(declared.unwrap_or(body_size))
 }

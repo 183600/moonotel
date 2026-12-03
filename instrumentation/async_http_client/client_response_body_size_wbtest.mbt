@@ -62,6 +62,15 @@ test "response_body_size_keeps_a_declared_compressed_size" {
 }
 
 ///|
+test "response_body_size_uses_chunked_body_for_encoded_response_without_content_length" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Encoding"), "gzip"),
+    (@http.CaseInsensitiveString("Transfer-Encoding"), "chunked"),
+  ])
+  assert_eq(response_body_size(headers, 5), Some(5))
+}
+
+///|
 test "response_body_size_uses_the_compressed_body_size_for_transfer_encoding" {
   let headers : @http.Headers = Map([
     (@http.CaseInsensitiveString("Content-Encoding"), "gzip"),
