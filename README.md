@@ -891,7 +891,7 @@ environment configuration:
 | Variable | Effect |
 | --- | --- |
 | `OTEL_SDK_DISABLED=true` | Makes tracers no-op; nothing is recorded or exported |
-| `OTEL_TRACES_EXPORTER` | Comma-separated `otlp`, `console`, `none`; defaults to `otlp` |
+| `OTEL_TRACES_EXPORTER` | Comma-separated `otlp`, `console`, `none`; defaults to `otlp`; recognized-but-unimplemented `zipkin`, `logging`, `otlp/stdout` select no exporter |
 | `OTEL_TRACES_SAMPLER` | `always_on`, `always_off`, `traceidratio`, `parentbased_always_on` (default), `parentbased_always_off`, `parentbased_traceidratio` |
 | `OTEL_TRACES_SAMPLER_ARG` | Ratio for the ratio-based samplers |
 | `OTEL_BSP_MAX_QUEUE_SIZE` | `BatchSpanProcessor` queue size |
@@ -920,8 +920,11 @@ exporter list disables every exporter. Unknown exporter names are ignored. An
 explicit `exporters` list is authoritative: a list containing no recognized
 name selects no exporter. For `OTEL_TRACES_EXPORTER`, a list containing no
 recognized name is treated like an unset variable and selects the default
-`otlp` exporter. When `OTEL_SDK_DISABLED=true`, both setup helpers
-skip exporter and processor creation because the provider never records a span.
+`otlp` exporter. Names the SDK recognizes but does not implement (`zipkin`,
+`logging`, and the in-development `otlp/stdout`) are accepted as valid
+requests; they install no exporter and do not fall back to `otlp`. When
+`OTEL_SDK_DISABLED=true`, both setup helpers skip exporter and processor
+creation because the provider never records a span.
 
 Header-capture values are comma-separated lists of header names matched
 case-insensitively; `*` captures every header. The same name matching applies to
