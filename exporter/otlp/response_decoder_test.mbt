@@ -122,6 +122,31 @@ test "decode_does_not_merge_a_field_after_partial_success_into_it" {
 }
 
 ///|
+test "decode_does_not_read_trailing_unknown_field_as_partial_success" {
+  // partial_success {} followed by unknown outer field 2 containing bytes that
+  // are not valid UTF-8. The outer field must be skipped as opaque data; if it
+  // were read inside partial_success it would look like an invalid
+  // `error_message` and turn this valid response into a malformed failure.
+  let body : Bytes = b"\x0a\x00\x12\x02\xff\xfe"
+  assert_eq(@otlp.decode_export_response(body), @sdk.ExportSuccess)
+}
+
+///|
+test "decode_does_not_merge_trailing_unknown_field_into_partial_success" {
+  // partial_success { rejected_spans = 3 } followed by unknown outer field 2
+  // ("hello"). The trailing field is not `error_message` and must not be
+  // appended to the partial-success diagnostic.
+  let body : Bytes = b"\x0a\x02\x08\x03\x12\x05hello"
+  match @otlp.decode_export_response(body) {
+    @sdk.ExportFailure(message) => {
+      assert_true(message.contains("rejected 3 span(s)"))
+      assert_false(message.contains("hello"))
+    }
+    @sdk.ExportSuccess => abort("expected an export failure")
+  }
+}
+
+///|
 test "decode_keeps_the_partial_success_boundary_before_unknown_fields" {
   // partial_success { rejected_spans = 3 } followed by an unknown field 4.
   let body : Bytes = b"\x0a\x02\x08\x03\x20\x01"
