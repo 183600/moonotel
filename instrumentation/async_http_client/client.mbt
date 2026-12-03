@@ -1078,23 +1078,32 @@ fn declared_response_body_size(value : String) -> Int32? {
 // recipients to ignore it when a transfer coding is applied, so the size read
 // by the transport is authoritative. The transport removes `Content-Length`
 // when it transparently decompresses a response, so an encoded response
-// without a trustworthy length keeps the size unknown.
+// without a trustworthy length keeps the size unknown. When automatic
+// decompression is enabled, the bytes read are decoded and the compressed
+// wire size is unknown even for a chunked response.
 
 ///|
-fn response_body_size(headers : @http.Headers, body_size : Int32) -> Int32? {
+fn response_body_size(
+  headers : @http.Headers,
+  body_size : Int32,
+  auto_decompress : Bool,
+) -> Int32? {
+  let encoded = match
+    headers.get(@http.CaseInsensitiveString("content-encoding")) {
+    Some(value) =>
+      @http.CaseInsensitiveString(value.trim().to_owned()) != "identity"
+    None => false
+  }
   if headers.get(@http.CaseInsensitiveString("transfer-encoding")) is Some(_) {
+    if encoded && auto_decompress {
+      return None
+    }
     return Some(body_size)
   }
   let declared : Int32? = match
     headers.get(@http.CaseInsensitiveString("content-length")) {
     Some(value) => declared_response_body_size(value)
     None => None
-  }
-  let encoded = match
-    headers.get(@http.CaseInsensitiveString("content-encoding")) {
-    Some(value) =>
-      @http.CaseInsensitiveString(value.trim().to_owned()) != "identity"
-    None => false
   }
   if encoded && declared is None {
     return None
@@ -1497,6 +1506,11 @@ pub async fn request(
         span.context(),
         request_context,
       )
+      // The transport requests gzip and decompresses the response only when
+      // the caller did not provide its own `Accept-Encoding`.
+      let auto_decompress = !sent_headers.contains(
+        @http.CaseInsensitiveString("accept-encoding"),
+      )
       let outcome = Ok(
         open_request(url, request_method, sent_headers, request_body),
       ) catch {
@@ -1548,7 +1562,8 @@ pub async fn request(
       }
       let decoded_size = response_body.binary().length()
       if decoded_size > 0 {
-        match response_body_size(response.headers, decoded_size) {
+        match
+          response_body_size(response.headers, decoded_size, auto_decompress) {
           Some(size) =>
             span.set_attribute(
               @sdk.HTTP_RESPONSE_BODY_SIZE,
