@@ -99,6 +99,29 @@ async test "shutdown closes the queue and stops accepting spans" {
 }
 
 ///|
+async test "flush after shutdown drains spans accepted before shutdown" {
+  @async.with_task_group() <| group => {
+    let config = @otlp.OtlpHttpConfig::new(
+      endpoint="http://127.0.0.1:1",
+      timeout_millis=100,
+      max_retries=0,
+    )
+    let exporter = @async_runtime.OtlpHttpAsyncSpanExporter::new(config, group)
+    let provider = @sdk.TracerProviderSdk::new(
+      service_name="flush-after-shutdown",
+    ).with_span_processor(@sdk.SimpleSpanProcessor::new(exporter))
+    let tracer = provider.get_tracer("flush-after-shutdown")
+    tracer.start_root_span("accepted-before-shutdown").end()
+    exporter.shutdown()
+    // The queue is closed, but the already accepted batch must still be
+    // exported by `flush` (or by the background sender it wakes).
+    @async.with_timeout(5000, () => exporter.flush())
+    assert_true(exporter.export_failures() >= 1)
+    assert_eq(exporter.dropped_batches(), 0)
+  }
+}
+
+///|
 async test "queue overflow evicts real batches and ignores empty batches" {
   @async.with_task_group() <| group => {
     let config = @otlp.OtlpHttpConfig::new(
