@@ -143,3 +143,66 @@ async test "exact multiple oversized batch stops after complete splits" {
     assert_eq(spans_per_request[1], 512)
   }
 }
+
+///|
+async test "flush limit leaves later batches queued" {
+  @async.with_task_group() <| outer => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    let spans_per_request : Array[Int32] = []
+    outer.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((_request, body, conn) => {
+        spans_per_request.push(count_encoded_spans(body.read_all().text()))
+        conn.send_response(200, "OK")
+      })
+    }
+    let config = @otlp.OtlpHttpConfig::new(
+      endpoint="http://127.0.0.1:\{port}",
+      protocol=@otlp.OTLP_HTTP_JSON_PROTOCOL,
+    )
+    let queue : @aqueue.Queue[(UInt64, Array[@sdk.SpanData])] = @aqueue.Queue(
+      kind=@aqueue.DiscardOldest(4),
+    )
+    let exporter : OtlpHttpAsyncSpanExporter = {
+      exporter: @otlp_async.OtlpHttpAsyncExporter::new(config),
+      queue,
+      shutdown_called: false,
+      dropped: 0,
+      failures: 0,
+      active_sends: 0,
+      accepted_batches: 0,
+      completed_batches: 0,
+      completed_prefix: 0,
+      outstanding_batches: Map([]),
+      deferred_batch: None,
+      send_finished: @cond_var.Cond(),
+    }
+    let _ = queue.try_put((1UL, [split_probe_span("within")])) catch {
+      _ => false
+    }
+    let _ = queue.try_put((2UL, [split_probe_span("later")])) catch {
+      _ => false
+    }
+    let processed = exporter.export_available(
+      0UL,
+      [split_probe_span("first")],
+      limit_sequence=2UL,
+    )
+    assert_eq(processed.length(), 2)
+    assert_eq(spans_per_request.length(), 1)
+    assert_eq(spans_per_request[0], 2)
+    // The batch accepted after the flush watermark must stay queued.
+    match queue.try_get() {
+      Some((sequence, batch)) => {
+        assert_eq(sequence, 2UL)
+        assert_eq(batch.length(), 1)
+        assert_eq(batch[0].name, "later")
+      }
+      None => fail("a batch beyond the flush limit must not be consumed")
+    }
+    match exporter.deferred_batch {
+      Some(_) => fail("a requeued batch must not stay in deferred_batch")
+      None => ()
+    }
+  }
+}

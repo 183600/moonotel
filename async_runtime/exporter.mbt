@@ -205,15 +205,34 @@ fn OtlpHttpAsyncSpanExporter::try_take_batch(
   }
 }
 
+// Put a batch taken from the queue back without consuming it. Reinserting into
+// the queue wakes a background sender blocked in `queue.get()`; if the queue is
+// closed, the shutdown drain takes the deferred batch instead.
+
+///|
+fn OtlpHttpAsyncSpanExporter::requeue_batch(
+  self : OtlpHttpAsyncSpanExporter,
+  sequence : UInt64,
+  batch : Array[@sdk.SpanData],
+) -> Unit {
+  let requeued = self.queue.try_put((sequence, batch)) catch { _ => false }
+  if !requeued {
+    self.deferred_batch = Some((sequence, batch))
+  }
+}
+
 // Export `first` plus batches already queued, sending at most
 // `MAX_EXPORT_SPANS` spans per request. A queued batch that does not fit in
-// the room left is split so no request exceeds the limit.
+// the room left is split so no request exceeds the limit. When
+// `limit_sequence` is set, batches at or above it are put back instead of
+// exported, so a flush only sends batches accepted before its watermark.
 
 ///|
 async fn OtlpHttpAsyncSpanExporter::export_available(
   self : OtlpHttpAsyncSpanExporter,
   first_sequence : UInt64,
   first : Array[@sdk.SpanData],
+  limit_sequence? : UInt64,
 ) -> Array[UInt64] {
   // Coalescing appends queued spans to `batch`; own the array so the caller's
   // batch is never modified.
@@ -241,6 +260,14 @@ async fn OtlpHttpAsyncSpanExporter::export_available(
       }
       match next {
         Some((sequence, items)) => {
+          let within_limit = match limit_sequence {
+            Some(limit) => sequence < limit
+            None => true
+          }
+          if !within_limit {
+            self.requeue_batch(sequence, items)
+            break
+          }
           processed.push(sequence)
           let remaining = MAX_EXPORT_SPANS - batch.length()
           if items.length() <= remaining {
@@ -378,7 +405,7 @@ async fn OtlpHttpAsyncSpanExporter::drain(
 // Export queued batches only until every batch accepted before `target` has
 // finished. A producer that keeps enqueueing spans would otherwise keep the
 // full drain below busy indefinitely. A batch that belongs to a later flush is
-// put back in `deferred_batch` instead of being exported here.
+// put back instead of being exported here.
 
 ///|
 async fn OtlpHttpAsyncSpanExporter::drain_until(
@@ -393,22 +420,15 @@ async fn OtlpHttpAsyncSpanExporter::drain_until(
       Some((sequence, batch)) => {
         if sequence >= target {
           // Belongs to a later flush or to the background sender; put it back
-          // without spending a request on it. Reinserting into the queue (the
-          // slot freed by `try_take_batch`) also wakes a background sender
-          // blocked in `queue.get()`; keeping the batch only in
-          // `deferred_batch` would strand it until the next enqueue or
-          // shutdown.
-          let requeued = self.queue.try_put((sequence, batch)) catch {
-            _ => false
-          }
-          if !requeued {
-            // The queue was closed concurrently; the shutdown drain takes the
-            // deferred batch instead.
-            self.deferred_batch = Some((sequence, batch))
-          }
+          // without spending a request on it.
+          self.requeue_batch(sequence, batch)
           break
         }
-        let processed = self.export_available(sequence, batch)
+        let processed = self.export_available(
+          sequence,
+          batch,
+          limit_sequence=target,
+        )
         self.finish_batches(processed)
       }
       None => break
