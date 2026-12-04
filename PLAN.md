@@ -511,7 +511,10 @@ HTTP 埋点面向 native+wasm；默认 wasm 目标会编译并执行相关函数
 `X-Forwarded-Proto`；解析失败时回退到绝对形式请求目标的 scheme，否则为
 `http`。`client.address` /
 `client.port` 优先采用 `Forwarded#for` / `X-Forwarded-For` 中的 IP 字面量，
-`network.peer.*` 始终描述直接 TCP 对端。这些头可被客户端伪造，部署方应确保
+`network.peer.*` 始终描述直接 TCP 对端。带 `for` 的 `Forwarded` 若值非法，会
+抑制 `X-Forwarded-For` 并回退到直接 TCP 对端；`Forwarded` 缺少 `for` 时才允许
+回退到 `X-Forwarded-For`。非法的 `Forwarded#host` / `Forwarded#proto` 则忽略并
+回退到对应的 `X-Forwarded-*` 或请求目标。这些头可被客户端伪造，部署方应确保
 代理覆盖或清理它们。
 
 客户端 helper 创建 `Client` span，注入当前 trace context 与 baggage，记录方法、

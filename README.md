@@ -597,9 +597,14 @@ while `network.peer.address` / `network.peer.port` always describe the
 immediate TCP peer. The standardized `Forwarded#for` requires bracketed IPv6
 literals, while the de-facto `X-Forwarded-For` also accepts bare IPv6. An
 RFC 7239 obfuscated port still contributes the address but leaves
-`client.port` unset. Malformed forwarded values are ignored. Deployments
-should strip these headers from untrusted clients if the proxy does not
-overwrite them.
+`client.port` unset. A `Forwarded` header without `for` falls through to
+`X-Forwarded-For`, but a malformed `Forwarded#for` is authoritative: it
+suppresses `X-Forwarded-For` and the attributes fall back to the immediate
+peer, so a client-supplied `X-Forwarded-For` cannot override a proxy's
+standardized header. Malformed `Forwarded#host` and `Forwarded#proto`
+values are ignored in favor of their `X-Forwarded-*` counterparts or the
+request target. Deployments should strip these headers from untrusted
+clients if the proxy does not overwrite them.
 
 - `set_route` records `http.route` and renames the span to `METHOD route`; an
   empty or blank route is ignored because no route was matched.
