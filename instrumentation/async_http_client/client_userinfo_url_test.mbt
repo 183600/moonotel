@@ -1,6 +1,6 @@
 // A URL may legally carry userinfo. The async HTTP transport cannot use it as
 // part of the host, so the client helper removes it before connecting while
-// keeping credentials out of span attributes.
+// recording the semantic-conventions redacted form in span attributes.
 
 ///|
 async test "client strips userinfo from the transport url" {
@@ -32,7 +32,9 @@ async test "client strips userinfo from the transport url" {
     let data = exporter.spans.val[0]
     assert_eq(
       data.attributes.get(@sdk.URL_FULL),
-      Some(@sdk.StringValue("http://127.0.0.1:\{port}/userinfo")),
+      Some(
+        @sdk.StringValue("http://REDACTED:REDACTED@127.0.0.1:\{port}/userinfo"),
+      ),
     )
     assert_eq(
       data.attributes.get(@sdk.SERVER_ADDRESS),

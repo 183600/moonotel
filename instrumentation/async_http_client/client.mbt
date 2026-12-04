@@ -781,13 +781,13 @@ fn strip_ipv6_brackets(address : String) -> String {
   }
 }
 
-// Remove the `userinfo` (credentials) component from an absolute URL or a
+// Rewrite the `userinfo` (credentials) component of an absolute URL or a
 // network-path reference (`//user:pass@host/path`). URLs without an authority
 // or without userinfo are returned unchanged; `@` outside the authority (in a
 // path, query or fragment) is preserved.
 
 ///|
-fn strip_url_userinfo(url : String) -> String {
+fn rewrite_url_userinfo(url : String, replacement : String) -> String {
   let authority_start = if url.has_prefix("//") {
     Some(2)
   } else {
@@ -812,12 +812,28 @@ fn strip_url_userinfo(url : String) -> String {
     Some(at) => {
       let sb = StringBuilder(capacity=url.length() * 2)
       sb.write_stringview(url[:authority_start])
+      sb.write_string(replacement)
       sb.write_stringview(authority[at + 1:])
       sb.write_stringview(rest[authority_end:])
       sb.to_string()
     }
     None => url
   }
+}
+
+// Remove `userinfo` entirely before the URL is handed to the transport, which
+// cannot use it and would otherwise include the credentials in the host name.
+
+///|
+fn strip_url_userinfo(url : String) -> String {
+  rewrite_url_userinfo(url, "")
+}
+
+// Replace `userinfo` with the HTTP semantic-conventions `REDACTED` marker.
+
+///|
+fn redact_url_userinfo(url : String) -> String {
+  rewrite_url_userinfo(url, "REDACTED:REDACTED@")
 }
 
 // Redact known sensitive values in the query component, leaving the path and
@@ -844,13 +860,13 @@ fn redact_url_query(url : String) -> String {
 }
 
 // Sanitize an absolute URL or network-path reference for the `url.full`
-// attribute: remove the `userinfo` (credentials) component and redact known
-// sensitive query parameter values. The fragment is preserved, as the HTTP
-// semantic conventions require.
+// attribute: replace the `userinfo` (credentials) component with the semantic
+// conventions `REDACTED` marker and redact known sensitive query parameter
+// values. The fragment is preserved, as the HTTP semantic conventions require.
 
 ///|
 pub fn redact_url(url : String) -> String {
-  redact_url_query(strip_url_userinfo(url))
+  redact_url_query(redact_url_userinfo(url))
 }
 
 ///|

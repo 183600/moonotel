@@ -1,36 +1,36 @@
-// Tests for `redact_url`, which keeps credentials out of the `url.full`
-// span attribute as required by the HTTP semantic conventions.
+// Tests for `redact_url`, which redacts credentials in the `url.full`
+// span attribute as recommended by the HTTP semantic conventions.
 
 ///|
-test "redact_url_removes_user_and_password" {
+test "redact_url_redacts_user_and_password" {
   assert_eq(
     @async_http_client.redact_url("http://user:pass@example.com/path"),
-    "http://example.com/path",
+    "http://REDACTED:REDACTED@example.com/path",
   )
   assert_eq(
     @async_http_client.redact_url("https://user@example.com"),
-    "https://example.com",
+    "https://REDACTED:REDACTED@example.com",
   )
   assert_eq(
     @async_http_client.redact_url("http://user:pass@example.com?q=1#f"),
-    "http://example.com?q=1#f",
+    "http://REDACTED:REDACTED@example.com?q=1#f",
   )
   assert_eq(
     @async_http_client.redact_url("http://user:pass@[::1]:8080/x"),
-    "http://[::1]:8080/x",
+    "http://REDACTED:REDACTED@[::1]:8080/x",
   )
   assert_eq(
     @async_http_client.redact_url("http://user:p%40ss@host.test:9000/"),
-    "http://host.test:9000/",
+    "http://REDACTED:REDACTED@host.test:9000/",
   )
   // Network-path references carry an authority even without a scheme.
   assert_eq(
     @async_http_client.redact_url("//user:pass@example.com/path"),
-    "//example.com/path",
+    "//REDACTED:REDACTED@example.com/path",
   )
   assert_eq(
     @async_http_client.redact_url("//user:pass@[::1]:8080?q=1#f"),
-    "//[::1]:8080?q=1#f",
+    "//REDACTED:REDACTED@[::1]:8080?q=1#f",
   )
 }
 
@@ -78,7 +78,7 @@ test "redact_url_redacts_sensitive_query_values_and_keeps_the_fragment" {
     @async_http_client.redact_url(
       "http://user:pass@example.com/search?q=1&X-Amz-Signature=secret&X-Amz-Credential=cred#section",
     ),
-    "http://example.com/search?q=1&X-Amz-Signature=REDACTED&X-Amz-Credential=REDACTED#section",
+    "http://REDACTED:REDACTED@example.com/search?q=1&X-Amz-Signature=REDACTED&X-Amz-Credential=REDACTED#section",
   )
   assert_eq(
     @async_http_client.redact_url("http://example.com#?sig=secret"),

@@ -518,10 +518,10 @@ HTTP 埋点面向 native+wasm；默认 wasm 目标会编译并执行相关函数
 URL、服务端地址/端口和响应状态，并把 4xx/5xx 标为 `Error`。只有带显式 scheme
 和 authority 的 URL 才贡献 `server.address` / `server.port`。
 
-URL 会移除 userinfo，并对 HTTP 语义约定列出的敏感查询参数做值脱敏。底层
-transport 无法使用 URI userinfo，因此客户端在连接前将其移除，不把 URL 中的
-凭据转换成 `Authorization` header。header 捕获默认关闭，按方向分别通过以下
-变量开启：
+URL 属性的 userinfo 会替换为语义约定推荐的 `REDACTED:REDACTED@`，并对 HTTP
+语义约定列出的敏感查询参数做值脱敏。底层 transport 无法使用 URI userinfo，
+因此客户端在连接前将其完全移除，不把 URL 中的凭据转换成 `Authorization`
+header。header 捕获默认关闭，按方向分别通过以下变量开启：
 
 - `OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SERVER_REQUEST`
 - `OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SERVER_RESPONSE`

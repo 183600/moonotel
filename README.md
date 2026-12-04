@@ -553,14 +553,15 @@ Spans created by both wrappers receive the request method and URL/server
 attributes known before the request, so a custom sampler sees them in
 `SamplingParameters::attributes`.
 
-URL attributes strip userinfo and redact the values of the well-known sensitive
+URL attributes replace userinfo with the semantic-conventions
+`REDACTED:REDACTED@` marker and redact the values of the well-known sensitive
 query parameters listed by the HTTP semantic conventions (`X-Amz-Signature`,
 `X-Amz-Credential`, `X-Amz-Security-Token`, `AWSAccessKeyId`, `Signature`,
 `sig`, and `X-Goog-Signature`). Matching is case-sensitive, as recommended by
 the semantic conventions. Because the async transport cannot use URI
-userinfo, the client also removes it before connecting; credentials embedded
-in the URL are not converted into an `Authorization` header. Captured header
-values and `user_agent.original`
+userinfo, the client also removes it entirely before connecting; credentials
+embedded in the URL are not converted into an `Authorization` header. Captured
+header values and `user_agent.original`
 have surrounding HTTP optional whitespace removed. The server records the
 received `User-Agent`; the client records the `User-Agent` it actually sent,
 including one supplied by the HTTP client when the caller did not set it.
@@ -637,12 +638,12 @@ Only URLs with an explicit scheme and authority record
 `server.address` / `server.port`; a relative reference cannot contribute those
 attributes. The default port is inferred only for `http` (80) and `https`
 (443): an unknown scheme without an explicit port records the address but
-omits `server.port` instead of assuming 80. The `url.full` attribute strips
-credentials from both absolute URLs and network-path references
-(`//user:pass@host/path`), and the client passes the URL to the transport
-without userinfo so the credentials do not become part of the host name. A
-non-empty `url.fragment` is recorded separately (an empty fragment is
-omitted). `user_agent.original` records the request's
+omits `server.port` instead of assuming 80. The `url.full` attribute redacts
+credentials in both absolute URLs and network-path references
+(`//user:pass@host/path`) as `REDACTED:REDACTED`, and the client passes the URL
+to the transport without userinfo so the credentials do not become part of the
+host name. A non-empty `url.fragment` is recorded separately (an empty fragment
+is omitted). `user_agent.original` records the request's
 `User-Agent` value. A usable caller-supplied `Content-Length` selects
 fixed-length body framing, while a malformed or negative value is ignored and
 the body is sent with chunked encoding; `Transfer-Encoding` remains

@@ -50,7 +50,7 @@ async test "client network-path url attributes omit credentials" {
   let data = exporter.spans.val[0]
   assert_eq(
     data.attributes.get(@sdk.URL_FULL),
-    Some(@sdk.StringValue("//example.com/path?q=1")),
+    Some(@sdk.StringValue("//REDACTED:REDACTED@example.com/path?q=1")),
   )
   assert_eq(data.attributes.get(@sdk.URL_PATH), Some(@sdk.StringValue("/path")))
   assert_eq(data.attributes.get(@sdk.URL_QUERY), Some(@sdk.StringValue("q=1")))
