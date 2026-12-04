@@ -118,9 +118,37 @@ pub fn SpanLimits::attribute_value_length_limit(self : SpanLimits) -> Int32 {
   self.attribute_value_length_limit
 }
 
-// Read a non-negative integer from `name`, falling back to `fallback_name`
-// (then to `default`) when the specific variable is absent, empty, malformed
-// or negative.
+// Read a collection limit from `name`. The specification defines `-1` as
+// "no limit" for every limit variable, so it is preserved instead of being
+// treated as a malformed negative value. Zero (drop everything) and positive
+// counts are valid; every other value falls back to the caller's default.
+
+///|
+fn parse_env_limit(name : String) -> Int32? {
+  match @env.get_env_var(name) {
+    Some(value) => {
+      let trimmed = value.trim()
+      if trimmed == "-1" {
+        Some(-1)
+      } else {
+        parse_env_non_negative_int(name)
+      }
+    }
+    None => None
+  }
+}
+
+///|
+fn env_limit(name : String, default : Int32) -> Int32 {
+  match parse_env_limit(name) {
+    Some(value) => value
+    None => default
+  }
+}
+
+// Read a limit from `name`, falling back to `fallback_name` (then to
+// `default`) when the specific variable is absent, empty, malformed or has an
+// invalid negative value.
 
 ///|
 fn env_limit_with_fallback(
@@ -128,9 +156,9 @@ fn env_limit_with_fallback(
   fallback_name : String,
   default : Int32,
 ) -> Int32 {
-  match parse_env_non_negative_int(name) {
+  match parse_env_limit(name) {
     Some(value) => value
-    None => env_non_negative_int(fallback_name, default)
+    None => env_limit(fallback_name, default)
   }
 }
 
@@ -149,7 +177,9 @@ fn env_limit_with_fallback(
 //
 // The span-specific attribute count and value length variables take
 // precedence over their generic counterparts, `OTEL_ATTRIBUTE_COUNT_LIMIT`
-// and `OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT`.
+// and `OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT`. For every limit, `-1` means "no
+// limit" and is preserved rather than treated as malformed; other negative
+// values are invalid and fall back like an absent variable.
 
 ///|
 pub fn SpanLimits::from_env() -> SpanLimits {
@@ -157,8 +187,8 @@ pub fn SpanLimits::from_env() -> SpanLimits {
     attribute_count_limit: env_limit_with_fallback(
       "OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT", "OTEL_ATTRIBUTE_COUNT_LIMIT", 128,
     ),
-    event_count_limit: env_non_negative_int("OTEL_SPAN_EVENT_COUNT_LIMIT", 128),
-    link_count_limit: env_non_negative_int("OTEL_SPAN_LINK_COUNT_LIMIT", 128),
+    event_count_limit: env_limit("OTEL_SPAN_EVENT_COUNT_LIMIT", 128),
+    link_count_limit: env_limit("OTEL_SPAN_LINK_COUNT_LIMIT", 128),
     event_attribute_count_limit: env_limit_with_fallback(
       "OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT", "OTEL_ATTRIBUTE_COUNT_LIMIT", 128,
     ),

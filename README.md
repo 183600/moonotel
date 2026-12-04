@@ -933,7 +933,7 @@ the W3C limits of 64 members and 8192 bytes; excess members are dropped whole.
 | Async exporter queue | 256 batches |
 | Sampler | `parentbased_always_on` |
 | Propagators | `tracecontext,baggage` |
-| Attribute, event and link count limits | 128 each; string values unlimited |
+| Attribute, event and link count limits | 128 each (`-1` = no limit); string values unlimited |
 
 Besides the OTLP variables above, the SDK reads the standard OpenTelemetry
 environment configuration:
@@ -964,7 +964,9 @@ environment configuration:
 | `OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SANITIZE_FIELDS` | Captured headers replaced with `[REDACTED]` |
 
 The span collection limits fall back to the generic `OTEL_ATTRIBUTE_*`
-variables. The facade `setup` and the async `setup` use `OTEL_TRACES_EXPORTER`
+variables. For every limit, `-1` means no limit; other negative or malformed
+values are invalid and fall back like an unset variable. The facade `setup` and
+the async `setup` use `OTEL_TRACES_EXPORTER`
 unless an explicit `exporters` argument is given. `none` anywhere in the
 exporter list disables every exporter. Unknown exporter names are ignored. An
 explicit `exporters` list is authoritative: a list containing no recognized

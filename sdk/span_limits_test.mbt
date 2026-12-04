@@ -390,7 +390,7 @@ test "span_specific_variables_take_precedence_over_generic_ones" {
   @env.set_env_var("OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT", " ")
   let empty_specific = @sdk.SpanLimits::from_env()
   @env.set_env_var("OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT", "oops")
-  @env.set_env_var("OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT", "-1")
+  @env.set_env_var("OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT", "-2")
   let malformed_specific = @sdk.SpanLimits::from_env()
   clear_limit_env()
   assert_eq(generic.attribute_count_limit(), 9)
@@ -401,6 +401,32 @@ test "span_specific_variables_take_precedence_over_generic_ones" {
   assert_eq(empty_specific.attribute_value_length_limit(), 11)
   assert_eq(malformed_specific.attribute_count_limit(), 9)
   assert_eq(malformed_specific.attribute_value_length_limit(), 11)
+}
+
+///|
+test "span_limits_from_env_treats_minus_one_as_unlimited" {
+  clear_limit_env()
+  @env.set_env_var("OTEL_ATTRIBUTE_COUNT_LIMIT", "-1")
+  @env.set_env_var("OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT", "-1")
+  @env.set_env_var("OTEL_SPAN_EVENT_COUNT_LIMIT", "-1")
+  @env.set_env_var("OTEL_SPAN_LINK_COUNT_LIMIT", "-1")
+  let limits = @sdk.SpanLimits::from_env()
+  @env.set_env_var("OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT", "-1")
+  @env.set_env_var("OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT", "-1")
+  @env.set_env_var("OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT", "-1")
+  @env.set_env_var("OTEL_LINK_ATTRIBUTE_COUNT_LIMIT", "-1")
+  let specific = @sdk.SpanLimits::from_env()
+  clear_limit_env()
+  assert_eq(limits.attribute_count_limit(), -1)
+  assert_eq(limits.event_count_limit(), -1)
+  assert_eq(limits.link_count_limit(), -1)
+  assert_eq(limits.event_attribute_count_limit(), -1)
+  assert_eq(limits.link_attribute_count_limit(), -1)
+  assert_eq(limits.attribute_value_length_limit(), -1)
+  assert_eq(specific.attribute_count_limit(), -1)
+  assert_eq(specific.event_attribute_count_limit(), -1)
+  assert_eq(specific.link_attribute_count_limit(), -1)
+  assert_eq(specific.attribute_value_length_limit(), -1)
 }
 
 ///|
