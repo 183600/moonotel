@@ -80,6 +80,18 @@ test "split_url_for_transport_uses_a_normalized_empty_port" {
 }
 
 ///|
+test "split_url_for_transport_strips_userinfo" {
+  assert_eq(
+    split_url_for_transport("http://user:pass@example.com/x?q=1"),
+    ("http://example.com", "/x?q=1"),
+  )
+  assert_eq(
+    split_url_for_transport("HTTP://user:pass@example.com:/x"),
+    ("http://example.com", "/x"),
+  )
+}
+
+///|
 test "split_url_for_transport_drops_the_fragment_and_defaults_the_path" {
   // An absolute URL without a path is sent to the root path. A fragment is
   // never part of the request target, and a query without a path keeps the

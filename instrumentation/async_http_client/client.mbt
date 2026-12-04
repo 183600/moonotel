@@ -1272,7 +1272,12 @@ fn normalize_url_for_transport(url : String) -> String {
 
 ///|
 fn split_url_for_transport(url : String) -> (String, String) {
-  let url = normalize_url_for_transport(url)
+  // `moonbitlang/async/http` treats the authority as a host name and cannot
+  // use URI userinfo, so a URL like `http://user:pass@host/` would fail DNS
+  // resolution. Remove the userinfo before handing the URL to the transport;
+  // the original URL is still used for span attributes, where `redact_url`
+  // omits the credentials.
+  let url = strip_url_userinfo(normalize_url_for_transport(url))
   match parse_url_scheme(url).1 {
     Some(scheme_end) => {
       let after_scheme = url[scheme_end:]
