@@ -62,6 +62,21 @@ test "multi_span_processor_forwards_in_order" {
 }
 
 ///|
+test "multi_span_processor_forwards_events_to_a_repeated_child_once" {
+  let log : Ref[Array[String]] = Ref([])
+  let child = composite_probe("repeated", log)
+  let shared : &@sdk.SpanProcessor = child
+  let multi = @sdk.MultiSpanProcessor::new(processors=[shared, shared])
+  let provider = @sdk.TracerProviderSdk::new(service_name="multi-repeated")
+    .with_span_processor(multi)
+    .with_sampler(@sdk.Sampler::always_on())
+  provider.get_tracer("multi-repeated").start_root_span("root").end()
+  assert_eq(log.val.length(), 2)
+  assert_eq(log.val[0], "repeated:start:root")
+  assert_eq(log.val[1], "repeated:end:root")
+}
+
+///|
 test "multi_span_processor_flushes_and_shuts_down_each_child_once" {
   let log : Ref[Array[String]] = Ref([])
   let first = composite_probe("first", log)

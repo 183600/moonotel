@@ -107,6 +107,7 @@ pub fn MultiSpanProcessor::is_shutdown(self : MultiSpanProcessor) -> Bool {
 ///|
 pub impl SpanProcessor for MultiSpanProcessor with fn on_start(self, span) {
   if !self.shutdown_called.val {
+    let seen : Array[&SpanProcessor] = []
     for processor in self.processors {
       // A child may shut this processor down while handling the event. The
       // remaining children are shut down by `shutdown` and must not receive
@@ -114,7 +115,10 @@ pub impl SpanProcessor for MultiSpanProcessor with fn on_start(self, span) {
       if self.shutdown_called.val {
         break
       }
-      processor.on_start(span)
+      if !processor_in_array(seen, processor) {
+        seen.push(processor)
+        processor.on_start(span)
+      }
     }
   }
 }
@@ -122,15 +126,19 @@ pub impl SpanProcessor for MultiSpanProcessor with fn on_start(self, span) {
 ///|
 pub impl SpanProcessor for MultiSpanProcessor with fn on_end(self, data) {
   if !self.shutdown_called.val {
+    let seen : Array[&SpanProcessor] = []
     for processor in self.processors {
       // See `on_start`: a reentrant shutdown closes the remaining children.
       if self.shutdown_called.val {
         break
       }
-      // `SpanData` is immutable by contract. Give each child its own snapshot
-      // so a processor that mutates its copy cannot change what a later child
-      // (or the ended span's accessors) observes.
-      processor.on_end(data.copy())
+      if !processor_in_array(seen, processor) {
+        seen.push(processor)
+        // `SpanData` is immutable by contract. Give each child its own
+        // snapshot so a processor that mutates its copy cannot change what a
+        // later child (or the ended span's accessors) observes.
+        processor.on_end(data.copy())
+      }
     }
   }
 }
