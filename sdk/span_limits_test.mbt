@@ -484,6 +484,44 @@ test "provider_reads_span_limits_from_the_environment_by_default" {
 }
 
 ///|
+test "provider_reads_minus_one_span_limits_from_the_environment" {
+  clear_limit_env()
+  @env.set_env_var("OTEL_ATTRIBUTE_COUNT_LIMIT", "1")
+  @env.set_env_var("OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT", "1")
+  @env.set_env_var("OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT", "-1")
+  @env.set_env_var("OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT", "-1")
+  @env.set_env_var("OTEL_SPAN_EVENT_COUNT_LIMIT", "-1")
+  @env.set_env_var("OTEL_SPAN_LINK_COUNT_LIMIT", "-1")
+  @env.set_env_var("OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT", "-1")
+  @env.set_env_var("OTEL_LINK_ATTRIBUTE_COUNT_LIMIT", "-1")
+  let provider = @sdk.TracerProviderSdk::new(service_name="env-unlimited").with_sampler(
+    @sdk.Sampler::always_on(),
+  )
+  clear_limit_env()
+  let span = provider.get_tracer("env-unlimited").start_root_span("op")
+  for i = 0; i < 200; i = i + 1 {
+    span.set_attribute("k" + i.to_string(), @sdk.StringValue("abcdef"))
+    span.add_event("e" + i.to_string())
+    span.add_link(@sdk.SpanLink::new(valid_context(i)))
+  }
+  let attributes : Map[String, @sdk.AttributeValue] = Map([])
+  for i = 0; i < 200; i = i + 1 {
+    attributes.set("a" + i.to_string(), @sdk.StringValue("abcdef"))
+  }
+  span.add_event("ev", attributes~)
+  span.add_link(@sdk.SpanLink::new(valid_context(1), attributes~))
+  assert_eq(span.attributes().length(), 200)
+  assert_eq(span.attributes().get("k0"), Some(@sdk.StringValue("abcdef")))
+  assert_eq(span.events().length(), 201)
+  assert_eq(span.events()[200].attributes.length(), 200)
+  assert_eq(span.links().length(), 201)
+  assert_eq(span.links()[200].attributes.length(), 200)
+  assert_eq(span.dropped_attributes_count(), 0)
+  assert_eq(span.dropped_events_count(), 0)
+  assert_eq(span.dropped_links_count(), 0)
+}
+
+///|
 test "explicit_span_limits_override_the_environment" {
   clear_limit_env()
   @env.set_env_var("OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT", "2")
