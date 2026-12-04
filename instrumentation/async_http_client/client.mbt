@@ -1292,7 +1292,7 @@ fn split_url_for_transport(url : String) -> (String, String) {
   // use URI userinfo, so a URL like `http://user:pass@host/` would fail DNS
   // resolution. Remove the userinfo before handing the URL to the transport;
   // the original URL is still used for span attributes, where `redact_url`
-  // omits the credentials.
+  // redacts the credentials.
   let url = strip_url_userinfo(normalize_url_for_transport(url))
   match parse_url_scheme(url).1 {
     Some(scheme_end) => {
@@ -1401,7 +1401,7 @@ fn initial_client_attributes(
       @sdk.IntValue(request_size.to_int64()),
     )
   }
-  // `url.full` must not leak credentials: strip the userinfo component.
+  // `url.full` must not leak credentials: redact the userinfo component.
   attributes.set(@sdk.URL_FULL, @sdk.StringValue(redact_url(url)))
   attributes.set(@sdk.NETWORK_TRANSPORT, transport_tcp)
   attributes.set(@sdk.NETWORK_PROTOCOL_NAME, protocol_name_http)
