@@ -232,3 +232,47 @@ async test "client span records manual compressed response body size" {
     )
   }
 }
+
+///|
+async test "client span records a close-delimited manual compressed body size" {
+  let (tracer, exporter) = body_size_tracer(
+    "client-body-size-gzip-close-delimited-manual",
+  )
+  @async.with_task_group() <| group => {
+    let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg() <| () => {
+      defer server.close()
+      let (socket, _) = server.accept()
+      let conn = @http.ServerConnection::new(socket)
+      defer conn.close()
+      let _request = conn.read_request()
+      conn.enter_passthrough_mode()
+      conn.write(
+        "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nConnection: close\r\n\r\n",
+      )
+      conn.write(
+        Bytes::from_array(
+          @api.bytes_from_hex(
+            "1f8b08000000000002ffcb48cdc9c9070086a6103605000000",
+          )
+          .unwrap()
+          .map(fn(value) { value.to_byte() }),
+        ),
+      )
+    }
+    let (response, body) = @async_http_client.get(
+      "http://127.0.0.1:\{port}/gzip-close-delimited-manual",
+      headers={ "Accept-Encoding": "gzip" },
+      tracer~,
+    )
+    assert_eq(response.code, 200)
+    assert_eq(body.binary().length(), 25)
+    assert_eq(exporter.spans.val.length(), 1)
+    let data = exporter.spans.val[0]
+    assert_eq(
+      data.attributes.get(@sdk.HTTP_RESPONSE_BODY_SIZE),
+      Some(@sdk.IntValue(25)),
+    )
+  }
+}

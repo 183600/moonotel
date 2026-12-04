@@ -1094,9 +1094,10 @@ fn declared_response_body_size(value : String) -> Int32? {
 // recipients to ignore it when a transfer coding is applied, so the size read
 // by the transport is authoritative. The transport removes `Content-Length`
 // when it transparently decompresses a response, so an encoded response
-// without a trustworthy length keeps the size unknown. When automatic
-// decompression is enabled, the bytes read are decoded and the compressed
-// wire size is unknown even for a chunked response.
+// without a trustworthy length keeps the size unknown when automatic
+// decompression is enabled. When the caller supplied `Accept-Encoding`, the
+// transport returns the encoded bytes unchanged and a close-delimited body
+// size is still known even without a length header.
 
 ///|
 fn response_body_size(
@@ -1121,7 +1122,7 @@ fn response_body_size(
     Some(value) => declared_response_body_size(value)
     None => None
   }
-  if encoded && declared is None {
+  if encoded && auto_decompress && declared is None {
     return None
   }
   Some(declared.unwrap_or(body_size))

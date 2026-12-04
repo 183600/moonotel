@@ -80,6 +80,14 @@ test "response_body_size_uses_the_read_size_for_manual_compression" {
 }
 
 ///|
+test "response_body_size_uses_a_close_delimited_body_for_manual_compression" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Encoding"), "gzip"),
+  ])
+  assert_eq(response_body_size(headers, 18, false), Some(18))
+}
+
+///|
 test "response_body_size_ignores_content_length_with_manual_compression" {
   let headers : @http.Headers = Map([
     (@http.CaseInsensitiveString("Content-Encoding"), "gzip"),
