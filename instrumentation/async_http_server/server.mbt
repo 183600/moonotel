@@ -1159,12 +1159,37 @@ fn parse_forwarded_port(text : StringView) -> Int32 {
   parse_port(text)
 }
 
+///|
+fn is_obfuscated_port(text : StringView) -> Bool {
+  let len = text.length()
+  if len < 2 || text.unsafe_get(0).to_int() != 0x5F {
+    return false
+  }
+  let mut i = 1
+  while i < len {
+    let code = text.unsafe_get(i).to_int()
+    if (code >= 0x30 && code <= 0x39) ||
+      (code >= 0x41 && code <= 0x5A) ||
+      (code >= 0x61 && code <= 0x7A) ||
+      code == 0x2D ||
+      code == 0x2E ||
+      code == 0x5F {
+      i = i + 1
+      continue
+    }
+    return false
+  }
+  true
+}
+
 // Parse a `Forwarded#for` / `X-Forwarded-For` node identifier into the client
-// address and, when present, its port. Only IP literals are accepted: RFC 7239
-// also allows obfuscated identifiers and `unknown`, which cannot populate
-// `client.address`. `allow_unbracketed_ipv6` keeps the de-facto
-// `X-Forwarded-For` leniency while the standardized `Forwarded` header can
-// enforce RFC 7239's bracketed IPv6 form.
+// address and, when present, its numeric port. RFC 7239 also allows an
+// obfuscated port, which cannot populate `client.port` but does not hide the
+// address. Only IP literals are accepted: RFC 7239 also allows obfuscated
+// identifiers and `unknown`, which cannot populate `client.address`.
+// `allow_unbracketed_ipv6` keeps the de-facto `X-Forwarded-For` leniency while
+// the standardized `Forwarded` header can enforce RFC 7239's bracketed IPv6
+// form.
 
 ///|
 fn parse_forwarded_node_with_options(
@@ -1202,6 +1227,9 @@ fn parse_forwarded_node_with_options(
     }
     let port = parse_forwarded_port(port_text)
     if port < 0 {
+      if is_obfuscated_port(port_text) {
+        return Some((address, None))
+      }
       return None
     }
     Some((address, Some(port)))
@@ -1241,6 +1269,9 @@ fn parse_forwarded_node_with_options(
       }
       let port = parse_forwarded_port(port_text)
       if port < 0 {
+        if is_obfuscated_port(port_text) {
+          return Some((address, None))
+        }
         return None
       }
       Some((address, Some(port)))
