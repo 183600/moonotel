@@ -222,7 +222,7 @@ pub fn set_global_propagator(&@propagation.TextMapPropagator) -> Unit
 
 pub fn set_global_tracer_provider(@sdk.TracerProviderSdk) -> Unit
 
-pub fn setup(service_name? : String, resource? : @sdk.Resource, resource_attributes? : Map[String, @sdk.AttributeValue], endpoint? : String, headers? : Map[String, String], sampler? : @sdk.Sampler, span_limits? : @sdk.SpanLimits, transport? : (String, Map[String, String], Bytes) -> @otlp.TransportResponse, exporters? : Array[String], use_batch? : Bool, batch? : @sdk.BatchConfig) -> @sdk.TracerProviderSdk
+pub fn setup(service_name? : String, resource? : @sdk.Resource, resource_attributes? : Map[String, @sdk.AttributeValue], endpoint? : String, headers? : Map[String, String], sampler? : @sdk.Sampler, span_limits? : @sdk.SpanLimits, transport? : (String, Map[String, String], Bytes) -> @otlp.TransportResponse, exporters? : Array[String], use_batch? : Bool, batch? : @sdk.BatchConfig, install_global? : Bool) -> @sdk.TracerProviderSdk
 
 pub fn shutdown_global_tracer_provider() -> Unit
 

@@ -302,6 +302,11 @@ fn otlp_span_processor(
 // instead of being dropped silently. Selecting `none`, or an exporter that is
 // not supported, still installs nothing. When `OTEL_SDK_DISABLED=true`, no
 // exporter or processor is installed, since the provider never records a span.
+//
+// The provider is installed as the process-wide provider unless
+// `install_global` is false, which keeps it private (useful when several
+// providers coexist in one process, or in tests where a global shutdown from
+// unrelated code must not flush this provider's spans).
 
 ///|
 pub fn setup(
@@ -316,6 +321,7 @@ pub fn setup(
   exporters? : Array[String],
   use_batch? : Bool,
   batch? : @sdk.BatchConfig,
+  install_global? : Bool,
 ) -> @sdk.TracerProviderSdk {
   let mut provider = provider_with_options(
     @sdk.TracerProviderSdk::new(service_name?),
@@ -348,6 +354,8 @@ pub fn setup(
         }
     }
   }
-  @sdk.set_global_tracer_provider(provider)
+  if install_global.unwrap_or(true) {
+    @sdk.set_global_tracer_provider(provider)
+  }
   provider
 }

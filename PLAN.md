@@ -377,6 +377,8 @@ facade 提供进程级 provider 的安装、获取、强制 flush 和关闭。`s
 - `OTEL_SDK_DISABLED=true` 时不创建 exporter 或 processor，因为 provider 不会
   记录 span；
 - 显式 headers 按名称大小写不敏感地覆盖环境 headers，其余环境 headers 保留；
+- `setup` 默认把 provider 安装为全局 provider；`install_global=false` 只返回
+  私有 provider，不改变已有的全局 provider；
 - `@async_runtime.setup` 接受同一组覆盖项，并把导出任务与 flush 绑定到传入的
   task group。
 

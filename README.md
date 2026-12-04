@@ -272,7 +272,9 @@ fn main raise {
 
 Code that does not have the provider at hand can use
 `@sdk.global_tracer("checkout")` or `@moonotel.global_tracer(...)` after
-installation.
+installation. Pass `install_global=false` to build and return a provider
+without replacing the process-wide one, for example when several providers
+coexist or a test must not disturb global state.
 
 `setup` needs a transport to send OTLP. When OTLP is selected without one, it
 installs a console exporter instead (unless `console` is already selected), so
