@@ -153,6 +153,13 @@ async test "queue overflow evicts real batches and ignores empty batches" {
     // An empty batch must not evict the real batch still queued.
     assert_true(exporter.export_spans([]).is_success())
     assert_eq(exporter.dropped_batches(), 2)
+    // Batches discarded on overflow are marked complete, so a flush that
+    // waits for every accepted batch must not block on the two evicted ones.
+    // The surviving batch is exported (and fails against the closed port), so
+    // the call returns after that attempt finishes.
+    @async.with_timeout(5000, () => exporter.flush())
+    assert_true(exporter.export_failures() >= 1)
+    assert_eq(exporter.dropped_batches(), 2)
   }
 }
 
