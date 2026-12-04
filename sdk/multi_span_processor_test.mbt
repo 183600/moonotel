@@ -171,6 +171,20 @@ test "provider_registers_several_processors_at_once" {
 }
 
 ///|
+test "provider_forwards_events_to_a_repeated_processor_once" {
+  let log : Ref[Array[String]] = Ref([])
+  let child = composite_probe("repeated", log)
+  let shared : &@sdk.SpanProcessor = child
+  let provider = @sdk.TracerProviderSdk::new(service_name="repeated-provider")
+    .with_span_processors([shared, shared])
+    .with_sampler(@sdk.Sampler::always_on())
+  provider.get_tracer("repeated-provider").start_root_span("root").end()
+  assert_eq(log.val.length(), 2)
+  assert_eq(log.val[0], "repeated:start:root")
+  assert_eq(log.val[1], "repeated:end:root")
+}
+
+///|
 test "multi_span_processor_flushes_a_repeated_child_once" {
   let log : Ref[Array[String]] = Ref([])
   let child = composite_probe("repeated", log)

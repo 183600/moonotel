@@ -1126,13 +1126,17 @@ pub fn SpanSdk::end(self : SpanSdk, end_time_unix_nano? : Int64) -> Unit {
     // processor gets its own copy so one processor cannot mutate the snapshot
     // seen by a later processor or by the span accessors.
     self.snapshot = Some(data)
+    let seen : Array[&SpanProcessor] = []
     for processor in self.processors {
       // A processor may shut the provider down from inside `on_end`; after
       // that, the remaining processors must not receive callbacks.
       if self.provider_shutdown.val {
         break
       }
-      processor.on_end(data.copy())
+      if !processor_in_array(seen, processor) {
+        seen.push(processor)
+        processor.on_end(data.copy())
+      }
     }
   }
 }

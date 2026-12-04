@@ -190,13 +190,17 @@ pub fn Tracer::start_span(
     None => ()
   }
   if span.recording {
+    let seen : Array[&SpanProcessor] = []
     for processor in self.provider.processors {
       // A processor may shut the provider down from inside `on_start`; the
       // remaining processors must not receive the callback afterwards.
       if self.provider.is_shutdown() {
         break
       }
-      processor.on_start(span)
+      if !processor_in_array(seen, processor) {
+        seen.push(processor)
+        processor.on_start(span)
+      }
     }
   }
   span
