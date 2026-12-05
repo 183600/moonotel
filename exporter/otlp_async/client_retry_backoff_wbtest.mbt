@@ -28,6 +28,15 @@ test "retry backoff caps at five seconds for large retry counts" {
 }
 
 ///|
+test "retry backoff clamps positive jitter at the five second cap" {
+  // Attempts 12 and 15 produce positive jitter (14% and 2%), so the raw delay
+  // would exceed the cap without the final clamp.
+  for attempt in [12, 15] {
+    assert_eq(retry_backoff_millis(attempt), 5000)
+  }
+}
+
+///|
 test "retry backoff treats non-positive attempts as the first retry" {
   assert_eq(retry_backoff_millis(1), retry_backoff_millis(0))
   assert_eq(retry_backoff_millis(1), retry_backoff_millis(-5))
