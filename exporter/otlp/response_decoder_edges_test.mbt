@@ -10,6 +10,17 @@ test "decode_export_response_rejects_overlong_varint" {
 }
 
 ///|
+test "decode_export_response_rejects_zero_padded_overlong_varint" {
+  // Unknown varint field whose value has ten continuation bytes followed by a
+  // final zero byte. A 64-bit varint is at most ten bytes, so the padding
+  // cannot make an otherwise valid value acceptable.
+  let result = @otlp.decode_export_response(
+    b"\x08\x80\x80\x80\x80\x80\x80\x80\x80\x80\x80\x00",
+  )
+  assert_false(result.is_success())
+}
+
+///|
 test "decode_export_response_rejects_truncated_varint_field_value" {
   let result = @otlp.decode_export_response(b"\x08\xFF")
   assert_false(result.is_success())

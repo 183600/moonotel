@@ -53,6 +53,11 @@ fn read_response_varint(data : BytesView, offset : Int32) -> (UInt64, Int32)? {
   let mut shift = 0
   let mut pos = offset
   while pos < length {
+    // A 64-bit varint is at most 10 bytes. A continuation byte at the tenth
+    // position, or any byte after it, would make the varint longer.
+    if shift > 63 {
+      return None
+    }
     // SAFETY: `pos < length` is checked by the loop condition.
     let byte = data.unsafe_get(pos).to_int() & 0xFF
     if shift == 63 && byte > 1 {
