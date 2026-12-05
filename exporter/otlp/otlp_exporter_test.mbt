@@ -161,6 +161,20 @@ test "export_retries_retryable_status" {
 }
 
 ///|
+test "export_retries_request_timeout_status" {
+  // OTLP lists 408 alongside 429/502/503/504 as a retryable response.
+  let mock = mock_transport(200)
+  mock.responses.push(408)
+  let exporter = @otlp.OtlpHttpExporter::new(
+    @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318", max_retries=1),
+    mock.as_transport(),
+  )
+  let result = exporter.export_spans([test_span()])
+  assert_true(result.is_success())
+  assert_eq(mock.urls.length(), 2)
+}
+
+///|
 test "export_gives_up_after_max_retries" {
   let mock = mock_transport(503)
   let exporter = @otlp.OtlpHttpExporter::new(
@@ -328,7 +342,8 @@ test "shutdown_is_idempotent" {
 ///|
 test "export_retries_a_synchronous_transport_failure" {
   // A non-positive status means the injected transport could not obtain an
-  // HTTP response. It is a transient failure and is retried like 429/502/503/504.
+  // HTTP response. It is a transient failure and is retried like the OTLP
+  // retryable statuses.
   let mock = mock_transport(0)
   let exporter = @otlp.OtlpHttpExporter::new(
     @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318", max_retries=2),

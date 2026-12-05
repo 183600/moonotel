@@ -461,7 +461,7 @@ let config = @otlp.OtlpHttpConfig::new(
   `Accept-Encoding` 等传输层 header 不从配置转发，响应压缩由传输层负责。
 - HTTP 200 不重试；拒绝 span 的 `partial_success` 作为导出失败上报，仅带
   warning（rejected 为 0 且 message 非空）的 `partial_success` 视为成功。
-- 可重试状态码为 429/502/503/504；传输失败同样可重试。
+- 可重试状态码为 408/429/502/503/504；传输失败同样可重试。
 - 异步 exporter 支持 `Retry-After`（delta-seconds、HTTP-date、RFC 850、
   asctime，最多 60 秒），否则使用带 jitter 的指数退避（100ms 起，翻倍至
   5 秒上限）。

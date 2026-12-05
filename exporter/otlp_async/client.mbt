@@ -16,7 +16,7 @@
 ///|
 fn is_retryable_status(status_code : Int32) -> Bool {
   match status_code {
-    429 | 502 | 503 | 504 => true
+    408 | 429 | 502 | 503 | 504 => true
     _ => false
   }
 }
@@ -748,7 +748,7 @@ async fn post_with_response_limit(
 // configuration, compressed the body when needed and built the headers. Both
 // `http/protobuf` and `http/json` bodies are supported; the response is
 // decoded with the matching encoding. Network errors and retryable statuses
-// (429, 502, 503, 504) are retried up to `config.max_retries` times. The delay
+// (408, 429, 502, 503, 504) are retried up to `config.max_retries` times. The delay
 // before a retry is taken from the response's `Retry-After` header when it
 // holds a number of seconds or an HTTP date, and an exponentially increasing,
 // jittered backoff is used otherwise.

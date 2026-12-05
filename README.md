@@ -788,7 +788,7 @@ than as a success. A `partial_success` that only carries a warning (zero
 rejected spans plus a message) is a successful export, as required by the OTLP
 specification.
 
-The retryable statuses are exactly the OTLP transient set: 429/502/503/504.
+The retryable statuses are exactly the OTLP transient set: 408/429/502/503/504.
 Transport failures and those statuses are retried up to `max_retries`.
 
 The async exporter honors a `Retry-After` header (delta-seconds or an HTTP-date,
