@@ -52,10 +52,18 @@ test "format_baggage_entries_emits_key_only_properties" {
 }
 
 ///|
-test "parse_baggage_entries_drops_duplicate_property_keys" {
-  let entries = @propagation.parse_baggage_entries("a=1;p=1;p=2")
+test "parse_baggage_entries_keeps_duplicate_property_keys" {
+  let entries = @propagation.parse_baggage_entries("a=1;p;q=1;p=2;q=2;p")
   assert_eq(entries.length(), 1)
-  assert_eq(entries[0].properties, [("p", "1")])
+  // A member's properties are an ordered list, not a map: duplicates are
+  // preserved as they appeared.
+  assert_eq(entries[0].properties, [
+    ("p", ""),
+    ("q", "1"),
+    ("p", "2"),
+    ("q", "2"),
+    ("p", ""),
+  ])
 }
 
 ///|
@@ -85,7 +93,7 @@ test "format_baggage_entries_round_trips_properties" {
 }
 
 ///|
-test "format_baggage_entries_skips_invalid_and_duplicate_properties" {
+test "format_baggage_entries_skips_invalid_properties_but_keeps_duplicates" {
   let entries : Array[@propagation.BaggageEntry] = [
     @propagation.BaggageEntry::new("a", "1", properties=[
       ("p", "1"),
@@ -94,7 +102,7 @@ test "format_baggage_entries_skips_invalid_and_duplicate_properties" {
       ("q", "4"),
     ]),
   ]
-  assert_eq(@propagation.format_baggage_entries(entries), "a=1;p=1;q=4")
+  assert_eq(@propagation.format_baggage_entries(entries), "a=1;p=1;p=2;q=4")
 }
 
 ///|

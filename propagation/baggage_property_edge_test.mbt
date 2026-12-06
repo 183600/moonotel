@@ -2,17 +2,25 @@
 // values, duplicate key-only flags, and the formatter's byte budget.
 
 ///|
-test "baggage_properties_trim_ows_and_keep_the_first_key_only_flag" {
+test "baggage_properties_trim_ows_and_keep_duplicate_key_only_flags" {
   let entries = @propagation.parse_baggage_entries(
     "a=1; flag ; p = v ; x ; x, b=2",
   )
   assert_eq(entries.length(), 2)
   assert_eq(entries[0].key, "a")
   assert_eq(entries[0].value, "1")
-  assert_eq(entries[0].properties, [("flag", ""), ("p", "v"), ("x", "")])
+  assert_eq(entries[0].properties, [
+    ("flag", ""),
+    ("p", "v"),
+    ("x", ""),
+    ("x", ""),
+  ])
   assert_eq(entries[1].key, "b")
   assert_eq(entries[1].value, "2")
-  assert_eq(@propagation.format_baggage_entries(entries), "a=1;flag;p=v;x,b=2")
+  assert_eq(
+    @propagation.format_baggage_entries(entries),
+    "a=1;flag;p=v;x;x,b=2",
+  )
 }
 
 ///|

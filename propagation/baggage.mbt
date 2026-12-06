@@ -480,19 +480,6 @@ fn is_ows_code(c : UInt16) -> Bool {
   c == 0x20 || c == 0x09
 }
 
-// Whether a property with `key` has already been accepted. Baggage properties
-// are unique per member; later occurrences are ignored.
-
-///|
-fn has_property_key(properties : Array[(String, String)], key : String) -> Bool {
-  for existing in properties {
-    if existing.0 == key {
-      return true
-    }
-  }
-  false
-}
-
 // Number of bytes the percent-encoded form of `value` occupies in a `baggage`
 // header. The encoded form is ASCII, so the length equals the byte count; a
 // character outside the allowed set costs three bytes (`%XX`).
@@ -529,9 +516,9 @@ pub fn percent_encoded_length(value : String) -> Int32 {
 // Parse the `;`-separated properties of a member spanning `[semi, item_end)`
 // (`semi` points at the first `;`, or is -1 when the member has none).
 // A property is a `key=value` pair or a key-only flag (W3C
-// `property =/ key OWS`). Malformed properties and duplicates of an already
-// accepted property key are skipped; the property values are percent-decoded
-// like member values.
+// `property =/ key OWS`). Malformed properties are skipped; duplicates and
+// their order are preserved, and property values are percent-decoded like
+// member values.
 
 ///|
 fn parse_baggage_properties(
@@ -583,20 +570,14 @@ fn parse_baggage_properties(
           view.clamped_view(start=value_start, end=property_end),
         )
         if encoded_len >= 0 {
-          let key = key_view.to_owned()
-          if !has_property_key(properties, key) {
-            properties.push((key, decoded))
-          }
+          properties.push((key_view.to_owned(), decoded))
         }
       }
     } else {
       // A key-only property is a valid flag (W3C `property =/ key OWS`).
       let key_view = view.clamped_view(start=item_start, end=property_end)
       if is_valid_baggage_key(key_view) {
-        let key = key_view.to_owned()
-        if !has_property_key(properties, key) {
-          properties.push((key, ""))
-        }
+        properties.push((key_view.to_owned(), ""))
       }
     }
     start = end
@@ -852,8 +833,9 @@ fn write_baggage_key_to(
 }
 
 // Format an ordered list of baggage members as a `baggage` header value.
-// Members with an invalid key are skipped; properties with an invalid or
-// duplicate key are skipped while their member is kept.
+// Members with an invalid key are skipped; properties with an invalid key are
+// skipped while their member is kept. Duplicate properties and their order
+// are preserved.
 //
 // Following the W3C Baggage specification, at most `BAGGAGE_MAX_MEMBERS`
 // members and `BAGGAGE_MAX_BYTES` bytes (properties included) are emitted;
@@ -899,9 +881,8 @@ pub fn format_baggage_entries(entries : Array[BaggageEntry]) -> String {
   } else {
     // Normalize the members that fit within the limits (at most
     // `BAGGAGE_MAX_MEMBERS` members and `BAGGAGE_MAX_BYTES` bytes). Invalid
-    // keys are skipped, invalid or duplicated properties are dropped; once a
-    // member would exceed the byte budget it and every following member are
-    // dropped.
+    // keys and invalid properties are dropped; once a member would exceed the
+    // byte budget it and every following member are dropped.
     let members : Array[BaggageEntry] = Array(capacity=entries.length())
     let mut bytes = 0
     for entry in entries {
@@ -914,9 +895,7 @@ pub fn format_baggage_entries(entries : Array[BaggageEntry]) -> String {
       let properties : Array[(String, String)] = []
       for property in entry.properties {
         if is_valid_baggage_key(property.0) {
-          if !has_property_key(properties, property.0) {
-            properties.push(property)
-          }
+          properties.push(property)
         }
       }
       let separator = if members.length() > 0 { 1 } else { 0 }
