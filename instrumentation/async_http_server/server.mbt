@@ -1161,8 +1161,10 @@ fn parse_forwarded_port(text : StringView) -> Int32 {
 
 ///|
 fn is_obfuscated_port(text : StringView) -> Bool {
+  // RFC 7239 `obfport` is `_` followed by zero or more allowed characters, so
+  // the underscore alone is a valid obfuscated port.
   let len = text.length()
-  if len < 2 || text.unsafe_get(0).to_int() != 0x5F {
+  if len == 0 || text.unsafe_get(0).to_int() != 0x5F {
     return false
   }
   let mut i = 1

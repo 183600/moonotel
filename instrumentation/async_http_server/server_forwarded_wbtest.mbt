@@ -212,7 +212,14 @@ test "parse_forwarded_node_keeps_the_address_with_an_obfuscated_port" {
     parse_forwarded_for_node("[2001:db8::1]:_hidden"),
     Some(("2001:db8::1", None)),
   )
-  for value in ["192.0.2.43:_", "192.0.2.43:_a!", "192.0.2.43:_a@b"] {
+  // RFC 7239 `obfport` allows the underscore alone; only its suffix is
+  // optional. A lone underscore is a valid obfuscated port.
+  assert_eq(parse_forwarded_node("192.0.2.43:_"), Some(("192.0.2.43", None)))
+  assert_eq(
+    parse_forwarded_for_node("[2001:db8::1]:_"),
+    Some(("2001:db8::1", None)),
+  )
+  for value in ["192.0.2.43:_a!", "192.0.2.43:_a@b"] {
     assert_eq(parse_forwarded_node(value), None)
   }
   assert_eq(
@@ -221,6 +228,12 @@ test "parse_forwarded_node_keeps_the_address_with_an_obfuscated_port" {
         ("Forwarded", "for=\"192.0.2.43:_hidden\""),
         ("X-Forwarded-For", "10.0.0.1"),
       ]),
+    ),
+    Some(("192.0.2.43", None)),
+  )
+  assert_eq(
+    effective_forwarded_client(
+      ows_header_map([("Forwarded", "for=\"192.0.2.43:_\"")]),
     ),
     Some(("192.0.2.43", None)),
   )
