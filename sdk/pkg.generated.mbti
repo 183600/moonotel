@@ -95,6 +95,8 @@ pub fn sampling_decision_record_and_sample() -> SamplingDecision
 
 pub fn sampling_decision_record_only() -> SamplingDecision
 
+pub fn sampling_result(SamplingDecision, attributes? : Map[String, AttributeValue], tracestate? : String) -> SamplingResult
+
 pub fn set_global_tracer_provider(TracerProviderSdk) -> Unit
 
 pub fn shutdown_global_tracer_provider() -> Unit
@@ -275,7 +277,7 @@ pub fn ResourceAttributes::values(Self) -> Iter[AttributeValue]
 
 pub struct Sampler {
   description : String
-  sample : (SamplingParameters) -> SamplingDecision
+  sample_result : (SamplingParameters) -> SamplingResult
   on_shutdown : () -> Unit
   shutdown_called : @ref.Ref[Bool]
 }
@@ -285,10 +287,12 @@ pub fn Sampler::always_record(Self) -> Self
 pub fn Sampler::description(Self) -> String
 pub fn Sampler::from_env() -> Self
 pub fn Sampler::new(String, (SamplingParameters) -> SamplingDecision) -> Self
+pub fn Sampler::new_result(String, (SamplingParameters) -> SamplingResult) -> Self
 pub fn Sampler::parent_based(Self, remote_parent_sampled? : Self, remote_parent_not_sampled? : Self, local_parent_sampled? : Self, local_parent_not_sampled? : Self) -> Self
 pub fn Sampler::record_only() -> Self
 pub fn Sampler::should_sample(Self, @api.SpanContext?, Array[Int32]) -> SamplingDecision
 pub fn Sampler::should_sample_parameters(Self, SamplingParameters) -> SamplingDecision
+pub fn Sampler::should_sample_result_parameters(Self, SamplingParameters) -> SamplingResult
 pub fn Sampler::shutdown(Self) -> Unit
 pub fn Sampler::trace_id_ratio_based(Double) -> Self
 pub fn Sampler::with_shutdown(Self, () -> Unit) -> Self
@@ -310,6 +314,14 @@ pub(all) struct SamplingParameters {
   attributes : Map[String, AttributeValue]
   links : Array[SpanLink]
 }
+
+pub(all) struct SamplingResult {
+  decision : SamplingDecision
+  attributes : Map[String, AttributeValue]
+  tracestate : String?
+}
+pub fn SamplingResult::with_attributes(Self, Map[String, AttributeValue]) -> Self
+pub fn SamplingResult::with_tracestate(Self, String) -> Self
 
 pub struct SimpleSpanProcessor {
   exporter : &SpanExporter

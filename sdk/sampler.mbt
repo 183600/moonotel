@@ -34,6 +34,62 @@ pub fn sampling_decision_drop() -> SamplingDecision {
   { is_recorded: false, is_sampled: false, }
 }
 
+// A sampling decision together with annotations the sampler wants to attach to
+// the new span. `attributes` are added before the attributes passed to span
+// creation, so the caller's attributes win on a duplicate key. A `None`
+// `tracestate` preserves the parent's tracestate; `Some(value)` replaces it,
+// and `Some("")` clears it. This matches the OpenTelemetry sampling result,
+// where built-in samplers normally return the tracestate they received.
+
+///|
+pub(all) struct SamplingResult {
+  decision : SamplingDecision
+  attributes : Map[String, AttributeValue]
+  tracestate : String?
+}
+
+// Build a sampling result. When `tracestate` is omitted the parent's
+// tracestate is preserved; pass an empty string to clear it.
+
+///|
+pub fn sampling_result(
+  decision : SamplingDecision,
+  attributes? : Map[String, AttributeValue],
+  tracestate? : String,
+) -> SamplingResult {
+  {
+    decision,
+    attributes: match attributes {
+      Some(values) => values
+      None => Map([])
+    },
+    tracestate,
+  }
+}
+
+// Return a copy of this result with the given attributes. The attributes are
+// added before the attributes passed to span creation, so the caller's
+// attributes win on a duplicate key.
+
+///|
+pub fn SamplingResult::with_attributes(
+  self : SamplingResult,
+  attributes : Map[String, AttributeValue],
+) -> SamplingResult {
+  { ..self, attributes, }
+}
+
+// Return a copy of this result that replaces the parent's tracestate. An empty
+// string clears the tracestate.
+
+///|
+pub fn SamplingResult::with_tracestate(
+  self : SamplingResult,
+  tracestate : String,
+) -> SamplingResult {
+  { ..self, tracestate: Some(tracestate), }
+}
+
 // Compose the trace ID's rightmost 8 bytes into an unsigned 64-bit integer.
 // This is the value used by ratio-based sampling. W3C Trace Context Level 2
 // only guarantees randomness in the rightmost bytes, so the decision ignores a
@@ -111,7 +167,7 @@ pub(all) struct SamplingParameters {
 ///|
 pub struct Sampler {
   description : String
-  sample : (SamplingParameters) -> SamplingDecision
+  sample_result : (SamplingParameters) -> SamplingResult
   on_shutdown : () -> Unit
   shutdown_called : Ref[Bool]
 }
@@ -119,13 +175,33 @@ pub struct Sampler {
 // Build a sampler from a description and a sampling function. The function is
 // called with the parent, trace ID, name, kind, attributes and links of every
 // new span, so samplers can implement attribute- or route-based policies.
+// This constructor cannot attach annotations; use `Sampler::new_result` for a
+// sampler that also returns span attributes or a tracestate.
 
 ///|
 pub fn Sampler::new(
   description : String,
   sample : (SamplingParameters) -> SamplingDecision,
 ) -> Sampler {
-  { description, sample, on_shutdown: fn() {  }, shutdown_called: Ref(false), }
+  Sampler::new_result(description, fn(parameters) {
+    sampling_result(sample(parameters))
+  })
+}
+
+// Build a sampler whose function returns a full sampling result, including
+// attributes to add to the span and an optional replacement tracestate.
+
+///|
+pub fn Sampler::new_result(
+  description : String,
+  sample : (SamplingParameters) -> SamplingResult,
+) -> Sampler {
+  {
+    description,
+    sample_result: sample,
+    on_shutdown: fn() {  },
+    shutdown_called: Ref(false),
+  }
 }
 
 // Attach a shutdown callback to a sampler. The callback runs at most once when
@@ -200,15 +276,17 @@ pub fn Sampler::record_only() -> Sampler {
 
 ///|
 pub fn Sampler::always_record(root : Sampler) -> Sampler {
-  Sampler::new("AlwaysRecord{" + root.description() + "}", fn(parameters) {
+  Sampler::new_result("AlwaysRecord{" + root.description() + "}", fn(
+    parameters,
+  ) {
     if root.shutdown_called.val {
-      sampling_decision_drop()
+      sampling_result(sampling_decision_drop())
     } else {
-      let decision = root.should_sample_parameters(parameters)
-      if !decision.is_recorded && !decision.is_sampled {
-        sampling_decision_record_only()
+      let result = root.should_sample_result_parameters(parameters)
+      if !result.decision.is_recorded && !result.decision.is_sampled {
+        { ..result, decision: sampling_decision_record_only(), }
       } else {
-        decision
+        result
       }
     }
   }).with_shutdown(fn() { root.shutdown() })
@@ -281,7 +359,7 @@ pub fn Sampler::parent_based(
     ",localParentNotSampled:" +
     local_not_sampled.description() +
     "}"
-  Sampler::new(description, fn(parameters) {
+  Sampler::new_result(description, fn(parameters) {
     match parameters.parent {
       Some(ctx) =>
         if has_live_valid_ids(ctx) {
@@ -297,11 +375,14 @@ pub fn Sampler::parent_based(
           } else {
             local_not_sampled
           }
-          delegate.should_sample_parameters({ ..parameters, parent: Some(ctx), })
+          delegate.should_sample_result_parameters({
+            ..parameters,
+            parent: Some(ctx),
+          })
         } else {
-          root.should_sample_parameters({ ..parameters, parent: None, })
+          root.should_sample_result_parameters({ ..parameters, parent: None, })
         }
-      None => root.should_sample_parameters(parameters)
+      None => root.should_sample_result_parameters(parameters)
     }
   }).with_shutdown(fn() {
     root.shutdown()
@@ -312,18 +393,30 @@ pub fn Sampler::parent_based(
   })
 }
 
-// Run the sampler with the full set of sampling parameters.
+// Run the sampler with the full set of sampling parameters and return the
+// annotations along with the decision. A shut-down sampler drops the request.
+
+///|
+pub fn Sampler::should_sample_result_parameters(
+  self : Sampler,
+  parameters : SamplingParameters,
+) -> SamplingResult {
+  if self.shutdown_called.val {
+    sampling_result(sampling_decision_drop())
+  } else {
+    (self.sample_result)(parameters)
+  }
+}
+
+// Run the sampler with the full set of sampling parameters. This is the
+// decision-only view of `should_sample_result_parameters`.
 
 ///|
 pub fn Sampler::should_sample_parameters(
   self : Sampler,
   parameters : SamplingParameters,
 ) -> SamplingDecision {
-  if self.shutdown_called.val {
-    sampling_decision_drop()
-  } else {
-    (self.sample)(parameters)
-  }
+  self.should_sample_result_parameters(parameters).decision
 }
 
 // Run the sampler for the given parent context and trace ID. Span-specific

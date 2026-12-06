@@ -528,6 +528,27 @@ let provider = @sdk.TracerProviderSdk::new(service_name="checkout")
   .with_sampler(sampler)
 ```
 
+A sampler can also attach annotations to the span it samples. Build it with
+`Sampler::new_result` and return a `SamplingResult`:
+
+```moonbit
+let sampler = @sdk.Sampler::new_result("Annotating", fn(parameters) {
+  @sdk.sampling_result(
+    @sdk.sampling_decision_record_and_sample(),
+    attributes=Map([
+      ("sampling.reason", @sdk.StringValue("route")),
+    ]),
+    tracestate="vendor=route",
+  )
+})
+```
+
+The result's attributes are added before the attributes passed to span
+creation, so an explicit span attribute wins on a duplicate key. Omitting
+`tracestate` preserves the parent's tracestate; pass an empty string to clear
+it. `parent_based` and `always_record` forward annotations from their delegates.
+`Sampler::new` remains the decision-only constructor.
+
 ### Inspect spans in tests
 
 `InMemorySpanExporter` stores deep copies, so tests can inspect spans without a

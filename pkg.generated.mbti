@@ -216,6 +216,8 @@ pub fn sampling_decision_record_and_sample() -> @sdk.SamplingDecision
 
 pub fn sampling_decision_record_only() -> @sdk.SamplingDecision
 
+pub fn sampling_result(@sdk.SamplingDecision, attributes? : Map[String, @sdk.AttributeValue], tracestate? : String) -> @sdk.SamplingResult
+
 pub fn set_context_storage(@context.ContextStorage) -> @context.ContextStorage
 
 pub fn set_global_propagator(&@propagation.TextMapPropagator) -> Unit
@@ -290,6 +292,8 @@ pub using @sdk {type Sampler}
 pub using @sdk {type SamplingDecision}
 
 pub using @sdk {type SamplingParameters}
+
+pub using @sdk {type SamplingResult}
 
 pub using @sdk {type SimpleSpanProcessor}
 

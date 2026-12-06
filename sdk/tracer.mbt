@@ -139,7 +139,7 @@ pub fn Tracer::start_span(
     Some(ctx) => Some(ctx.copy())
     None => None
   }
-  let decision = self.provider.sampler.should_sample_parameters({
+  let sampling_result = self.provider.sampler.should_sample_result_parameters({
     parent: sampler_parent,
     trace_id: trace_id.copy(),
     name,
@@ -147,6 +147,7 @@ pub fn Tracer::start_span(
     attributes: sampler_attributes,
     links: sampler_links,
   })
+  let decision = sampling_result.decision
   // The W3C random-trace-id flag describes the trace ID. Continuing a parent
   // preserves its flag; a root span sets it when the trace ID came from a
   // generator that meets the Level 2 randomness requirements. A fallback
@@ -158,7 +159,18 @@ pub fn Tracer::start_span(
     } else {
       0
     })
-  let span_context = @api.span_context(trace_id, span_id, flags, tracestate~)
+  // A sampler may replace or clear the parent's tracestate. When it does not
+  // return one, keep the parent's tracestate as the specification expects.
+  let span_tracestate = match sampling_result.tracestate {
+    Some(value) => value
+    None => tracestate
+  }
+  let span_context = @api.span_context(
+    trace_id,
+    span_id,
+    flags,
+    tracestate=span_tracestate,
+  )
   // Non-recording spans (DROP) keep no links, matching the SDK spec;
   // `create_span` ignores links for non-recording spans. Links whose
   // SpanContext is invalid are dropped unless they carry attributes or a
@@ -185,6 +197,11 @@ pub fn Tracer::start_span(
     self.scope_name,
     self.scope_version,
   )
+  // Sampling annotations supplement the attributes passed to span creation;
+  // an explicit span attribute wins when both use the same key.
+  if sampling_result.attributes.length() > 0 {
+    span.set_attributes(sampling_result.attributes)
+  }
   match attributes {
     Some(attrs) => span.set_attributes(attrs)
     None => ()
