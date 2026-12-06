@@ -170,7 +170,7 @@ pub fn exporter_selected(exporters : Array[String]?, name : String) -> Bool {
 }
 
 // Build a provider with no processors. Processors are added by the facade and
-// by `with_batch_processor`/`with_simple_processor`, so both the environment
+// by `with_span_processor`/`with_span_processors`, so both the environment
 // driven constructor and the no-op singleton start from the same empty state.
 
 ///|
