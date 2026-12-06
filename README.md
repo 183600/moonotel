@@ -970,6 +970,7 @@ environment configuration:
 | `OTEL_BSP_MAX_QUEUE_SIZE` | `BatchSpanProcessor` queue size |
 | `OTEL_BSP_MAX_EXPORT_BATCH_SIZE` | `BatchSpanProcessor` export batch size |
 | `OTEL_BSP_SCHEDULE_DELAY` | `BatchSpanProcessor` flush interval in milliseconds |
+| `OTEL_BSP_EXPORT_TIMEOUT` | Not read; `BatchSpanProcessor` export is synchronous, so an in-flight export cannot be interrupted. Bound OTLP HTTP requests with `OTEL_EXPORTER_OTLP_TIMEOUT` instead |
 | `OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT` | Span attribute limit |
 | `OTEL_SPAN_EVENT_COUNT_LIMIT` | Span event limit |
 | `OTEL_SPAN_LINK_COUNT_LIMIT` | Span link limit |
