@@ -599,7 +599,7 @@ async fn main {
   let addr = @socket.Addr::parse("127.0.0.1:8080")
   @server.run_server(addr, call => {
     // `call.start_span("db.query")` creates children parented to the request.
-    call.set_route("/hello")
+    ignore(call.set_route("/hello"))
     call.respond(200, body="hello")
   }, tracer=provider.get_tracer("greeter"))
 }
