@@ -112,6 +112,31 @@ test "scope_identity_groups_by_schema_url_and_attributes" {
 }
 
 ///|
+test "scope_metadata_multi_group_encode_preserves_each_schema_url" {
+  let empty : Map[String, @sdk.AttributeValue] = Map([], capacity=1)
+  let spans = [
+    scope_metadata_span("span-a", "scope", "1.0", "https://schema/a", empty),
+    scope_metadata_span("span-b", "scope", "1.0", "https://schema/b", empty),
+    scope_metadata_span("span-c", "scope", "1.0", "https://schema/c", empty),
+  ]
+  assert_false(spans_share_one_group(spans, spans[0]))
+  let json = @utf8.decode_lossy(encode_trace_request_json(spans))
+  assert_true(json.contains("\"schemaUrl\":\"https://schema/a\""))
+  assert_true(json.contains("\"schemaUrl\":\"https://schema/b\""))
+  assert_true(json.contains("\"schemaUrl\":\"https://schema/c\""))
+  assert_true(json.contains("\"name\":\"span-a\""))
+  assert_true(json.contains("\"name\":\"span-b\""))
+  assert_true(json.contains("\"name\":\"span-c\""))
+  let protobuf = @utf8.decode_lossy(encode_trace_request(spans))
+  assert_true(protobuf.contains("https://schema/a"))
+  assert_true(protobuf.contains("https://schema/b"))
+  assert_true(protobuf.contains("https://schema/c"))
+  assert_true(protobuf.contains("span-a"))
+  assert_true(protobuf.contains("span-b"))
+  assert_true(protobuf.contains("span-c"))
+}
+
+///|
 test "scope_metadata_only_batch_uses_single_group_fast_path" {
   let attributes : Map[String, @sdk.AttributeValue] = Map([
     ("scope.attr", @sdk.IntValue(7L)),
