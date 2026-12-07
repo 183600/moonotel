@@ -703,14 +703,10 @@ fn signal_or_generic_timeout(
 ///|
 pub fn OtlpHttpConfig::from_env() -> OtlpHttpConfig {
   // An empty (or blank) environment variable is treated as unset.
+  let endpoint = non_blank_env_value("OTEL_EXPORTER_OTLP_ENDPOINT")
   let traces_endpoint = non_blank_env_value(
     "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
   )
-  let generic_endpoint = non_blank_env_value("OTEL_EXPORTER_OTLP_ENDPOINT")
-  let endpoint = match generic_endpoint {
-    Some(value) => value
-    None => "http://localhost:4318"
-  }
   let headers = match non_blank_env_value("OTEL_EXPORTER_OTLP_HEADERS") {
     Some(value) => parse_headers(value)
     None => Map([])
@@ -730,28 +726,26 @@ pub fn OtlpHttpConfig::from_env() -> OtlpHttpConfig {
     "OTEL_EXPORTER_OTLP_TRACES_COMPRESSION",
     "OTEL_EXPORTER_OTLP_COMPRESSION",
     fn(value) { is_recognized_compression(value) },
-  ).unwrap_or("none")
+  )
   let protocol = signal_or_generic_enum(
     "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
     "OTEL_EXPORTER_OTLP_PROTOCOL",
     fn(value) { is_recognized_protocol(value) },
-  ).unwrap_or(OTLP_HTTP_PROTOBUF_PROTOCOL)
-  let timeout_millis = match
-    signal_or_generic_timeout(
-      "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", "OTEL_EXPORTER_OTLP_TIMEOUT",
-    ) {
-    Some(value) => value
-    None => DEFAULT_TIMEOUT_MILLIS
-  }
-  {
-    endpoint,
-    traces_endpoint,
-    headers,
-    timeout_millis,
-    compression: normalize_enum(compression),
-    protocol: normalize_enum(protocol),
-    max_retries: DEFAULT_MAX_RETRIES,
-  }
+  )
+  let timeout_millis = signal_or_generic_timeout(
+    "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", "OTEL_EXPORTER_OTLP_TIMEOUT",
+  ).unwrap_or(DEFAULT_TIMEOUT_MILLIS)
+  // Build through the constructor so environment values and programmatic
+  // values share the same normalization and header snapshotting.
+  OtlpHttpConfig::new(
+    endpoint=endpoint.unwrap_or(""),
+    traces_endpoint=traces_endpoint.unwrap_or(""),
+    headers~,
+    timeout_millis~,
+    compression=compression.unwrap_or(""),
+    protocol=protocol.unwrap_or(""),
+    max_retries=DEFAULT_MAX_RETRIES,
+  )
 }
 
 // Full URL of the trace export endpoint. The signal-specific

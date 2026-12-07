@@ -20,7 +20,8 @@
 | 修改 W3C `traceparent` / `tracestate` | `propagation/w3c_trace_context.mbt`、`propagation/tracestate.mbt` |
 | 修改 span 记录、limits 或 processor | `sdk/span.mbt`、`sdk/span_limits.mbt`、`sdk/simple_span_processor.mbt`、`sdk/batch_span_processor.mbt`、`sdk/multi_span_processor.mbt` |
 | 修改 tracer、scoped span 或父上下文推导 | `sdk/tracer.mbt`、`sdk/tracer_provider.mbt` |
-| 修改 OTLP 编码或响应解析 | `exporter/otlp/encoder.mbt`、`exporter/otlp/json_encoder.mbt`、`exporter/otlp/response_decoder.mbt`、`exporter/otlp/json_response_decoder.mbt` |
+| 修改 OTLP 编码、配置或响应解析 | `exporter/otlp/encoder.mbt`、`exporter/otlp/json_encoder.mbt`、`exporter/otlp/response_decoder.mbt`、`exporter/otlp/json_response_decoder.mbt`、`exporter/otlp/otlp_exporter.mbt` |
+| 修改 async OTLP 传输（gzip、重试、`Retry-After`） | `exporter/otlp_async/client.mbt` 及同目录测试 |
 | 修改 async setup、flush 或 spawn | `async_runtime/runtime.mbt`、`async_runtime/exporter.mbt` |
 | 修改 HTTP 埋点 | `instrumentation/async_http_client/`、`instrumentation/async_http_server/`、`instrumentation/http_header_capture/` |
 | 更新用户文档或维护说明 | `README.md`、`PLAN.md`、`sdk/readme_usage_test.mbt` |
@@ -140,7 +141,7 @@ sdk                 -> api, context
 exporter/otlp       -> api, sdk
 exporter/otlp_async -> sdk, exporter/otlp
 async_runtime       -> context, sdk, exporter/otlp, exporter/otlp_async
-instrumentation/*   -> api, context, propagation, sdk
+instrumentation/*   -> api, context, propagation, sdk, instrumentation/http_header_capture
 根包 facade         -> 上述核心包
 ```
 
@@ -431,6 +432,16 @@ JSON 响应解析支持 `partial_success`。导出前的 live ID 校验会跳过
   在非空时替换 base endpoint 并清除 `traces_endpoint`，后者按名称大小写不敏感
   地合并 headers。
 
+解析与归一化规则：
+
+| 输入 | 规则 |
+| --- | --- |
+| endpoint / `traces_endpoint` | 去掉首尾空白；空值视为未设置；缺省 base URL 为 `http://localhost:4318` |
+| protocol / compression | 去空白并转小写；未知值忽略并回退到 generic 变量或默认值；`grpc` 被识别但在导出时拒绝 |
+| timeout | 非负十进制毫秒；`0` 表示不设超时；非法或负值回退到下一个来源 |
+| headers | 逗号分隔的 `key=value`；值支持 `%XX` 解码；非法名称或值整项丢弃；同名按大小写不敏感覆盖 |
+| 大小限制 | 非正值选择对应方向的默认上限；请求上限在 gzip 前检查 |
+
 配置来源按以下顺序生效（从高到低）：
 
 | 优先级 | 来源 | 典型写法 | 行为 |
@@ -477,7 +488,6 @@ let config = @otlp.OtlpHttpConfig::new(
   异步 exporter 在读取响应时即执行上限，并在 gzip 解压后按解压大小判断；
   同步与异步 exporter 对非 200 响应的 body 也执行同一上限，超限不再按状态码
   重试。
-- 其他 4xx/5xx（包括 500）是终止性失败。
 
 ### 6.4 生命周期
 

@@ -126,6 +126,21 @@ fn http_date_two_digits(value : StringView, at : Int32) -> Int32? {
   Some((hi - 0x30) * 10 + (lo - 0x30))
 }
 
+// Parse the four ASCII digits at `at` into their 0-9999 value.
+
+///|
+fn http_date_four_digits(value : StringView, at : Int32) -> Int32? {
+  let high = match http_date_two_digits(value, at) {
+    Some(value) => value
+    None => return None
+  }
+  let low = match http_date_two_digits(value, at + 2) {
+    Some(value) => value
+    None => return None
+  }
+  Some(high * 100 + low)
+}
+
 // Number of the month named by a three-letter abbreviation, or `None`.
 
 ///|
@@ -367,12 +382,8 @@ fn parse_imf_fixdate_seconds(value : StringView) -> Int64? {
     Some(value) => value
     None => return None
   }
-  let year = match http_date_two_digits(value, 12) {
-    Some(high) =>
-      match http_date_two_digits(value, 14) {
-        Some(low) => high * 100 + low
-        None => return None
-      }
+  let year = match http_date_four_digits(value, 12) {
+    Some(value) => value
     None => return None
   }
   let hour = match http_date_two_digits(value, 17) {
@@ -507,12 +518,8 @@ fn parse_asctime_date_seconds(value : StringView) -> Int64? {
     Some(value) => value
     None => return None
   }
-  let year = match http_date_two_digits(value, 20) {
-    Some(high) =>
-      match http_date_two_digits(value, 22) {
-        Some(low) => high * 100 + low
-        None => return None
-      }
+  let year = match http_date_four_digits(value, 20) {
+    Some(value) => value
     None => return None
   }
   civil_time_seconds(year, month, day, hour, minute, second)

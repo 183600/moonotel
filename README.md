@@ -19,6 +19,14 @@ trace semantics, a compact implementation, and straightforward integration with
 The repository and MoonBit module are both `183600/moonotel`; the entry package
 is the module root and is imported as `@moonotel`.
 
+## Documentation map
+
+| Document | Audience | Use it for |
+| --- | --- | --- |
+| `README.md` | Application developers | Installation, runnable examples, configuration and behavior guarantees |
+| `PLAN.md` | Maintainers | Architecture, design decisions, test strategy and acceptance criteria |
+| `examples/` | Everyone | End-to-end demos that can be run with `moon run` |
+
 ## Scope
 
 Moonotel implements the OpenTelemetry **tracing** signal: the Trace API and
@@ -77,6 +85,7 @@ described below.
 
 **Overview**
 
+- [Documentation map](#documentation-map)
 - [Scope](#scope)
 - [Integration paths](#integration-paths)
 - [Quick start](#quick-start)
@@ -758,6 +767,33 @@ The signal-specific variables take precedence over their generic counterparts:
 | `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` | `OTEL_EXPORTER_OTLP_PROTOCOL` |
 | `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` | `OTEL_EXPORTER_OTLP_TIMEOUT` |
 
+An environment-first deployment can keep the application code free of
+collector details:
+
+```sh
+export OTEL_SERVICE_NAME=checkout
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318
+export OTEL_EXPORTER_OTLP_HEADERS='Authorization=Bearer%20example'
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_TRACES_SAMPLER=parentbased_traceidratio
+export OTEL_TRACES_SAMPLER_ARG=0.25
+```
+
+```moonbit
+async fn main raise {
+  @async.with_task_group(group => {
+    let provider = @async_runtime.setup(group)
+    provider.get_tracer("checkout").with_span("charge-card", fn(span) {
+      span.set_string_attribute("payment.provider", "acme")
+    })
+  })
+}
+```
+
+The variables are read when `setup` runs, so configure them before the process
+starts (or before the task group is created in tests). Header values use
+percent-encoding for characters such as spaces, commas and `=`.
+
 ### Configuration precedence
 
 Values are resolved from highest to lowest priority:
@@ -1024,6 +1060,19 @@ explicit names: a wildcard also captures headers such as `Authorization` and
 `Cookie`, so only enable it when those values are safe to record or sanitized.
 
 ## Troubleshooting
+
+Start with these checks; they cover most missing-span reports:
+
+1. Is the span recording? `OTEL_SDK_DISABLED=true` turns tracers into no-ops,
+   and an ended span is no longer recording.
+2. Is the span sampled? `always_off` drops root spans, while `record_only`
+   keeps them local without export.
+3. Is a processor installed? A provider without processors can still record a
+   readable local span, but nothing is exported.
+4. Was the provider flushed? Batch processors export on a full batch, the
+   scheduled interval, `tick()`, `force_flush()`, or `shutdown()`.
+
+Then match the symptom below:
 
 - **A recording span is not exported.** With the direct SDK, a provider needs a
   processor before spans are exported; without one the span is still readable

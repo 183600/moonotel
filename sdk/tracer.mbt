@@ -52,6 +52,41 @@ pub fn Tracer::enabled(self : Tracer) -> Bool {
   self.provider.processor_count() > 0
 }
 
+// Assemble a span from provider and tracer state, so start paths do not repeat
+// the resource, scope and processor plumbing.
+
+///|
+fn Tracer::build_span(
+  self : Tracer,
+  name : String,
+  context : @api.SpanContext,
+  parent_span_id : Array[Int32],
+  parent_is_remote : Bool?,
+  kind : @api.SpanKind,
+  start_time_unix_nano : Int64,
+  recording : Bool,
+  links : Array[SpanLink]?,
+) -> SpanSdk {
+  create_span(
+    name,
+    context,
+    parent_span_id,
+    parent_is_remote,
+    kind,
+    start_time_unix_nano,
+    recording,
+    links,
+    self.provider.span_limits(),
+    self.provider.processors,
+    self.provider.shutdown_called,
+    self.provider.resource.snapshot(),
+    self.scope_name,
+    self.scope_version,
+    self.scope_schema_url,
+    self.scope_attributes,
+  )
+}
+
 // Start a new span. When `parent` is a valid SpanContext, the new span joins
 // that trace; otherwise the span is the root of a new trace. `links` may
 // associate the new span with other spans in the same or a different trace.
@@ -89,7 +124,7 @@ pub fn Tracer::start_span(
       Some(ctx) => (ctx.copy(), ctx.span_id())
       None => (@api.invalid_span_context(), no_parent_span_id)
     }
-    return create_span(
+    return self.build_span(
       name,
       context,
       parent_span_id,
@@ -98,14 +133,6 @@ pub fn Tracer::start_span(
       start_time,
       false,
       None,
-      self.provider.span_limits(),
-      self.provider.processors,
-      self.provider.shutdown_called,
-      self.provider.resource.snapshot(),
-      self.scope_name,
-      self.scope_version,
-      self.scope_schema_url,
-      self.scope_attributes,
     )
   }
   // A custom IdGenerator is expected to return a 16-byte nonzero trace ID and
@@ -200,7 +227,7 @@ pub fn Tracer::start_span(
   } else {
     None
   }
-  let span = create_span(
+  let span = self.build_span(
     name,
     span_context,
     parent_span_id,
@@ -209,14 +236,6 @@ pub fn Tracer::start_span(
     start_time,
     decision.is_recorded,
     span_links,
-    self.provider.span_limits(),
-    self.provider.processors,
-    self.provider.shutdown_called,
-    self.provider.resource.snapshot(),
-    self.scope_name,
-    self.scope_version,
-    self.scope_schema_url,
-    self.scope_attributes,
   )
   // Sampling annotations supplement the attributes passed to span creation;
   // an explicit span attribute wins when both use the same key.
