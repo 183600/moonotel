@@ -464,8 +464,10 @@ fn json_parse_numeric_int64(token : String) -> Int64? {
 }
 
 // Parse a `rejectedSpans` value: either a JSON string holding a decimal
-// integer (the canonical proto3 JSON form) or a bare JSON number. `null`
-// means the default value (zero).
+// integer (the canonical proto3 JSON form) or a bare JSON number. Both forms
+// accept exponent/decimal notation when it denotes a whole number, as required
+// by the proto3 JSON mapping for int64 fields. `null` means the default value
+// (zero).
 
 ///|
 fn json_parse_rejected_spans(text : String, start : Int32) -> (Int64, Int32)? {
@@ -486,7 +488,7 @@ fn json_parse_rejected_spans(text : String, start : Int32) -> (Int64, Int32)? {
       Some(pair) => pair
       None => return None
     }
-    match json_parse_decimal_int64(raw) {
+    match json_parse_numeric_int64(raw) {
       Some(value) => Some((value, after))
       None => None
     }
