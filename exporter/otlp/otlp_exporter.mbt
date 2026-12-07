@@ -1006,11 +1006,15 @@ pub fn OtlpHttpConfig::traces_url(self : OtlpHttpConfig) -> String {
       }
       let (path, suffix) = path_and_suffix(endpoint)
       let signal_path = url_path_component(path)
-      if signal_path.has_suffix("/v1/traces") ||
-        signal_path.has_suffix("/v1/traces/") {
+      // Ignore extra trailing slashes when deciding whether the base endpoint
+      // already ends in the signal path. Treating `/v1/traces//` as a base
+      // path would append the signal path a second time.
+      if signal_path.trim_end(chars="/").has_suffix("/v1/traces") {
         endpoint
       } else if signal_path.has_suffix("/") {
-        path[:path.length() - 1].to_owned() + "/v1/traces" + suffix
+        // Collapse a run of trailing slashes at the join so `/base//` becomes
+        // `/base/v1/traces` instead of `/base//v1/traces`.
+        path.trim_end(chars="/").to_owned() + "/v1/traces" + suffix
       } else {
         path + "/v1/traces" + suffix
       }
