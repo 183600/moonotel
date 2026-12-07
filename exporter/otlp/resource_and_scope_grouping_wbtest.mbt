@@ -27,6 +27,8 @@ fn grouping_test_span(
     dropped_links_count: 0,
     scope_name: scope,
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

@@ -316,12 +316,18 @@ fn encode_resource(
 }
 
 ///|
-fn encode_scope(writer : ProtoWriter, name : String, version : String) -> Unit {
+fn encode_scope(
+  writer : ProtoWriter,
+  name : String,
+  version : String,
+  attributes : Map[String, @sdk.AttributeValue],
+) -> Unit {
   let scope = writer.take_scratch()
   scope.write_string_field(1, name)
   if version != "" {
     scope.write_string_field(2, version)
   }
+  encode_attributes(scope, 3, attributes)
   writer.append_message(1, scope)
 }
 
@@ -561,6 +567,8 @@ fn resources_equal(
 priv struct ScopeGroup {
   scope_name : String
   scope_version : String
+  scope_schema_url : String
+  scope_attributes : Map[String, @sdk.AttributeValue]
   spans : Array[@sdk.SpanData]
   mut size_hint : Int32
 }
@@ -569,10 +577,19 @@ priv struct ScopeGroup {
 fn ScopeGroup::new(
   scope_name : String,
   scope_version : String,
+  scope_schema_url : String,
+  scope_attributes : Map[String, @sdk.AttributeValue],
   spans : Array[@sdk.SpanData],
   size_hint : Int32,
 ) -> ScopeGroup {
-  { scope_name, scope_version, spans, size_hint, }
+  {
+    scope_name,
+    scope_version,
+    scope_schema_url,
+    scope_attributes,
+    spans,
+    size_hint,
+  }
 }
 
 ///|
@@ -580,9 +597,9 @@ priv struct ResourceGroup {
   resource : Map[String, @sdk.AttributeValue]
   scopes : Array[ScopeGroup]
   mut size_hint : Int32
-  // Index of `(scope_name, scope_version)` into `scopes`, built when a group
+  // Index of the canonical scope identity into `scopes`, built when a group
   // with several interleaved scopes is looked up.
-  mut scope_index : Map[(String, String), Int32]?
+  mut scope_index : Map[String, Int32]?
 }
 
 ///|
@@ -605,26 +622,34 @@ fn spans_share_one_group(
     let data = spans[i]
     if !resources_equal(shared_resource, data.resource.as_map()) ||
       data.scope_name != first.scope_name ||
-      data.scope_version != first.scope_version {
+      data.scope_version != first.scope_version ||
+      data.scope_schema_url != first.scope_schema_url ||
+      !resources_equal(first.scope_attributes, data.scope_attributes) {
       return false
     }
   }
   true
 }
 
-// Find the scope group with the given name and version inside a resource
-// group. Scope groups are unique per resource group, so the first match is the
-// only match.
+// Find the scope group with the given identity inside a resource group. Scope
+// groups are unique per resource group, so the first match is the only match.
 
 ///|
 fn find_scope_group(
   group : ResourceGroup,
   scope_name : String,
   scope_version : String,
+  scope_schema_url : String,
+  scope_attributes : Map[String, @sdk.AttributeValue],
 ) -> ScopeGroup? {
   match group.scope_index {
     Some(index) =>
-      match index.get((scope_name, scope_version)) {
+      match
+        index.get(
+          scope_group_key(
+            scope_name, scope_version, scope_schema_url, scope_attributes,
+          ),
+        ) {
         Some(at) => Some(group.scopes[at])
         None => None
       }
@@ -634,20 +659,32 @@ fn find_scope_group(
         let mut found : ScopeGroup? = None
         for scope in group.scopes {
           if scope.scope_name == scope_name &&
-            scope.scope_version == scope_version {
+            scope.scope_version == scope_version &&
+            scope.scope_schema_url == scope_schema_url &&
+            resources_equal(scope.scope_attributes, scope_attributes) {
             found = Some(scope)
             break
           }
         }
         found
       } else {
-        let index : Map[(String, String), Int32] = Map([])
+        let index : Map[String, Int32] = Map([])
         let mut found : ScopeGroup? = None
         for at, scope in group.scopes {
-          index.set((scope.scope_name, scope.scope_version), at)
+          index.set(
+            scope_group_key(
+              scope.scope_name,
+              scope.scope_version,
+              scope.scope_schema_url,
+              scope.scope_attributes,
+            ),
+            at,
+          )
           if found is None &&
             scope.scope_name == scope_name &&
-            scope.scope_version == scope_version {
+            scope.scope_version == scope_version &&
+            scope.scope_schema_url == scope_schema_url &&
+            resources_equal(scope.scope_attributes, scope_attributes) {
             found = Some(scope)
           }
         }
@@ -655,6 +692,34 @@ fn find_scope_group(
         found
       }
   }
+}
+
+// Canonical identity of an instrumentation scope. Length prefixes keep names,
+// versions, schema URLs and attribute keys unambiguous, and the canonical
+// attribute key ignores map insertion order.
+
+///|
+fn scope_group_key(
+  name : String,
+  version : String,
+  schema_url : String,
+  attributes : Map[String, @sdk.AttributeValue],
+) -> String {
+  let sb = StringBuilder()
+  write_decimal(sb, name.length())
+  sb.write_char(':')
+  sb.write_string(name)
+  write_decimal(sb, version.length())
+  sb.write_char(':')
+  sb.write_string(version)
+  write_decimal(sb, schema_url.length())
+  sb.write_char(':')
+  sb.write_string(schema_url)
+  let attributes_key = resource_key(attributes)
+  write_decimal(sb, attributes_key.length())
+  sb.write_char(':')
+  sb.write_string(attributes_key)
+  sb.to_string()
 }
 
 // Count-based estimate of the encoded attribute size. Values are not
@@ -783,13 +848,21 @@ fn group_spans(spans : Array[@sdk.SpanData]) -> Array[ResourceGroup] {
       Some(scope) =>
         cached_group_index == index &&
         scope.scope_name == data.scope_name &&
-        scope.scope_version == data.scope_version
+        scope.scope_version == data.scope_version &&
+        scope.scope_schema_url == data.scope_schema_url &&
+        resources_equal(scope.scope_attributes, data.scope_attributes)
       None => false
     }
     let scope_group : ScopeGroup? = if cached_hit {
       cached_scope
     } else {
-      find_scope_group(target, data.scope_name, data.scope_version)
+      find_scope_group(
+        target,
+        data.scope_name,
+        data.scope_version,
+        data.scope_schema_url,
+        data.scope_attributes,
+      )
     }
     match scope_group {
       Some(scope) => {
@@ -803,6 +876,8 @@ fn group_spans(spans : Array[@sdk.SpanData]) -> Array[ResourceGroup] {
         let created = ScopeGroup::new(
           data.scope_name,
           data.scope_version,
+          data.scope_schema_url,
+          data.scope_attributes,
           spans_for_scope,
           span_hint,
         )
@@ -810,7 +885,12 @@ fn group_spans(spans : Array[@sdk.SpanData]) -> Array[ResourceGroup] {
         match target.scope_index {
           Some(scope_index) =>
             scope_index.set(
-              (created.scope_name, created.scope_version),
+              scope_group_key(
+                created.scope_name,
+                created.scope_version,
+                created.scope_schema_url,
+                created.scope_attributes,
+              ),
               target.scopes.length() - 1,
             )
           None => ()
@@ -837,6 +917,8 @@ fn scope_size_hint(scope : ScopeGroup) -> Int32 {
   32 +
   scope.scope_name.length() +
   scope.scope_version.length() +
+  scope.scope_schema_url.length() +
+  estimate_attributes_size(scope.scope_attributes) +
   scope.size_hint
 }
 
@@ -860,15 +942,25 @@ pub fn encode_trace_request(spans : Array[@sdk.SpanData]) -> Bytes {
     let scopes_hint = 32 +
       first.scope_name.length() +
       first.scope_version.length() +
+      first.scope_schema_url.length() +
+      estimate_attributes_size(first.scope_attributes) +
       spans_hint
     let total_hint = 64 + resource_size_hint(shared_resource) + scopes_hint
     let writer = take_root_writer(total_hint)
     let resource_spans_pos = writer.begin_message(1)
     encode_resource(writer, shared_resource)
     let scope_spans_pos = writer.begin_message(2)
-    encode_scope(writer, first.scope_name, first.scope_version)
+    encode_scope(
+      writer,
+      first.scope_name,
+      first.scope_version,
+      first.scope_attributes,
+    )
     for data in spans {
       encode_span_direct(writer, data)
+    }
+    if first.scope_schema_url != "" {
+      writer.write_string_field(3, first.scope_schema_url)
     }
     writer.end_message(scope_spans_pos)
     writer.end_message(resource_spans_pos)
@@ -899,9 +991,17 @@ pub fn encode_trace_request(spans : Array[@sdk.SpanData]) -> Bytes {
       let scope_spans = resource_spans.take_scratch_with_capacity(
         32 + scope_size_hint(scope),
       )
-      encode_scope(scope_spans, scope.scope_name, scope.scope_version)
+      encode_scope(
+        scope_spans,
+        scope.scope_name,
+        scope.scope_version,
+        scope.scope_attributes,
+      )
       for span in scope.spans {
         encode_span_direct(scope_spans, span)
+      }
+      if scope.scope_schema_url != "" {
+        scope_spans.write_string_field(3, scope.scope_schema_url)
       }
       resource_spans.append_message(2, scope_spans)
     }

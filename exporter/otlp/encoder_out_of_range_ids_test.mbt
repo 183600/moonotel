@@ -28,6 +28,8 @@ fn out_of_range_id_span() -> @sdk.SpanData {
     resource: @sdk.ResourceAttributes::new(Map([])),
     scope_name: "out-of-range",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

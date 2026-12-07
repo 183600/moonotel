@@ -242,6 +242,12 @@ span.end()
 parent `SpanContext` to `start_span`, or use `start_span_with_context` to read
 it from a `Context`.
 
+`get_tracer` also accepts `schema_url` and `attributes` to describe the
+instrumentation scope. `Tracer::scope_schema_url` and `Tracer::scope_attributes`
+expose them, and exporters emit them as the OTLP `InstrumentationScope`
+attributes and `ScopeSpans.schema_url`; spans with a different scope identity
+(schema URL or attributes) are grouped separately.
+
 Attribute keys must be non-empty, as required by the OpenTelemetry data model.
 An empty key passed to a span, event, link or resource setter is ignored: it is
 not recorded, exported, or counted as dropped by a limit.

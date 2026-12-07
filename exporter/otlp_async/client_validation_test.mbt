@@ -26,6 +26,8 @@ fn validation_span_data() -> @sdk.SpanData {
     resource: @sdk.ResourceAttributes::new(Map([], capacity=1)),
     scope_name: "validation",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

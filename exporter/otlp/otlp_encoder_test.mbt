@@ -173,6 +173,8 @@ fn sample_span() -> @sdk.SpanData {
     resource: @sdk.ResourceAttributes::new(resource),
     scope_name: "encoder-scope",
     scope_version: "1.2.3",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

@@ -158,7 +158,7 @@ pub fn format_traceparent(@api.SpanContext) -> String
 
 pub fn global_propagator() -> &@propagation.TextMapPropagator
 
-pub fn global_tracer(String, version? : String) -> @sdk.Tracer
+pub fn global_tracer(String, version? : String, schema_url? : String, attributes? : Map[String, @sdk.AttributeValue]) -> @sdk.Tracer
 
 pub fn global_tracer_provider() -> @sdk.TracerProviderSdk?
 

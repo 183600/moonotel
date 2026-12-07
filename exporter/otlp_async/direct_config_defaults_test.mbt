@@ -28,6 +28,8 @@ fn blank_config_span_data() -> @sdk.SpanData {
     resource: @sdk.ResourceAttributes::new(Map([])),
     scope_name: "otlp-async-blank-config-test",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

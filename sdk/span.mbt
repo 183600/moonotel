@@ -82,6 +82,8 @@ pub(all) struct SpanData {
   resource : ResourceAttributes
   scope_name : String
   scope_version : String
+  scope_schema_url : String
+  scope_attributes : Map[String, AttributeValue]
 }
 
 // Current wall-clock time in nanoseconds since the Unix epoch.
@@ -125,6 +127,8 @@ pub struct SpanSdk {
   resource : Map[String, AttributeValue]
   scope_name : String
   scope_version : String
+  scope_schema_url : String
+  scope_attributes : Map[String, AttributeValue]
 }
 
 // Empty parent span ID shared by root spans. Spans never mutate it and every
@@ -149,6 +153,8 @@ fn create_span(
   resource : Map[String, AttributeValue],
   scope_name : String,
   scope_version : String,
+  scope_schema_url : String,
+  scope_attributes : Map[String, AttributeValue],
 ) -> SpanSdk {
   let span : SpanSdk = {
     name,
@@ -175,6 +181,8 @@ fn create_span(
     resource,
     scope_name,
     scope_version,
+    scope_schema_url,
+    scope_attributes,
   }
   // Links provided at span creation are subject to the same limits as links
   // added later; invalid links are ignored unless they carry attributes or a
@@ -1055,6 +1063,7 @@ fn SpanData::copy(self : SpanData) -> SpanData {
     events: copy_events(self.events),
     links: copy_links(self.links),
     resource: self.resource.copy(),
+    scope_attributes: copy_attribute_map(self.scope_attributes),
   }
 }
 
@@ -1101,6 +1110,8 @@ fn SpanData::take_from_span(span : SpanSdk) -> SpanData {
     resource: ResourceAttributes::new(span.resource),
     scope_name: span.scope_name,
     scope_version: span.scope_version,
+    scope_schema_url: span.scope_schema_url,
+    scope_attributes: span.scope_attributes,
   }
 }
 

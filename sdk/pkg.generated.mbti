@@ -81,7 +81,7 @@ pub fn exporter_selected(Array[String]?, String) -> Bool
 
 pub fn force_flush_global_tracer_provider() -> Unit
 
-pub fn global_tracer(String, version? : String) -> Tracer
+pub fn global_tracer(String, version? : String, schema_url? : String, attributes? : Map[String, AttributeValue]) -> Tracer
 
 pub fn global_tracer_provider() -> TracerProviderSdk?
 
@@ -359,6 +359,8 @@ pub(all) struct SpanData {
   resource : ResourceAttributes
   scope_name : String
   scope_version : String
+  scope_schema_url : String
+  scope_attributes : Map[String, AttributeValue]
 }
 
 pub(all) struct SpanEvent {
@@ -416,6 +418,8 @@ pub struct SpanSdk {
   resource : Map[String, AttributeValue]
   scope_name : String
   scope_version : String
+  scope_schema_url : String
+  scope_attributes : Map[String, AttributeValue]
   // private fields
 }
 pub fn SpanSdk::add_event(Self, String, attributes? : Map[String, AttributeValue], time_unix_nano? : Int64) -> Unit
@@ -457,9 +461,13 @@ pub struct Tracer {
   provider : TracerProviderSdk
   scope_name : String
   scope_version : String
+  scope_schema_url : String
+  scope_attributes : Map[String, AttributeValue]
 }
 pub fn Tracer::enabled(Self) -> Bool
+pub fn Tracer::scope_attributes(Self) -> Map[String, AttributeValue]
 pub fn Tracer::scope_name(Self) -> String
+pub fn Tracer::scope_schema_url(Self) -> String
 pub fn Tracer::scope_version(Self) -> String
 pub fn Tracer::start_root_span(Self, String, kind? : @api.SpanKind, attributes? : Map[String, AttributeValue], links? : Array[SpanLink], start_time_unix_nano? : Int64) -> SpanSdk
 pub fn Tracer::start_span(Self, String, kind? : @api.SpanKind, parent? : @api.SpanContext, attributes? : Map[String, AttributeValue], links? : Array[SpanLink], start_time_unix_nano? : Int64) -> SpanSdk
@@ -483,7 +491,7 @@ pub struct TracerProviderSdk {
   processor_drains : Array[@ref.Ref[Bool]]
 }
 pub fn TracerProviderSdk::force_flush(Self) -> Unit
-pub fn TracerProviderSdk::get_tracer(Self, String, version? : String) -> Tracer
+pub fn TracerProviderSdk::get_tracer(Self, String, version? : String, schema_url? : String, attributes? : Map[String, AttributeValue]) -> Tracer
 pub fn TracerProviderSdk::is_disabled(Self) -> Bool
 pub fn TracerProviderSdk::is_shutdown(Self) -> Bool
 pub fn TracerProviderSdk::new(service_name? : String) -> Self

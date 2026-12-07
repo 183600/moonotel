@@ -28,6 +28,8 @@ fn overflow_probe_span(name : String) -> SpanData {
     resource: ResourceAttributes::new(Map([])),
     scope_name: "batch-overflow",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

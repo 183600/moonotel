@@ -612,12 +612,21 @@ fn json_write_resource(
 // Append the `instrumentation_scope` message.
 
 ///|
-fn json_write_scope(sb : JsonBuf, name : String, version : String) -> Unit {
+fn json_write_scope(
+  sb : JsonBuf,
+  name : String,
+  version : String,
+  attributes : Map[String, @sdk.AttributeValue],
+) -> Unit {
   sb.write_bytes(b"{\"name\":")
   json_write_escaped(sb, name)
   if version != "" {
     sb.write_bytes(b",\"version\":")
     json_write_escaped(sb, version)
+  }
+  if attributes.length() > 0 {
+    sb.write_bytes(b",\"attributes\":")
+    json_write_attributes(sb, attributes)
   }
   sb.write_char('}')
 }
@@ -809,6 +818,8 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
         32 +
         first.scope_name.length() +
         first.scope_version.length() +
+        first.scope_schema_url.length() +
+        estimate_attributes_size(first.scope_attributes) +
         spans_hint
       ) *
       2
@@ -816,7 +827,12 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
     sb.write_bytes(b"{\"resourceSpans\":[{\"resource\":")
     json_write_resource(sb, shared_resource)
     sb.write_bytes(b",\"scopeSpans\":[{\"scope\":")
-    json_write_scope(sb, first.scope_name, first.scope_version)
+    json_write_scope(
+      sb,
+      first.scope_name,
+      first.scope_version,
+      first.scope_attributes,
+    )
     sb.write_bytes(b",\"spans\":[")
     let mut first_span = true
     for data in spans {
@@ -826,7 +842,12 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
       first_span = false
       json_write_span(sb, data)
     }
-    sb.write_bytes(b"]}]}]}")
+    sb.write_char(']')
+    if first.scope_schema_url != "" {
+      sb.write_bytes(b",\"schemaUrl\":")
+      json_write_escaped(sb, first.scope_schema_url)
+    }
+    sb.write_bytes(b"}]}]}")
     return sb.to_bytes()
   }
   let groups = group_spans(spans)
@@ -857,7 +878,12 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
       }
       first_scope = false
       sb.write_bytes(b"{\"scope\":")
-      json_write_scope(sb, scope.scope_name, scope.scope_version)
+      json_write_scope(
+        sb,
+        scope.scope_name,
+        scope.scope_version,
+        scope.scope_attributes,
+      )
       sb.write_bytes(b",\"spans\":[")
       let mut first_span = true
       for span in scope.spans {
@@ -867,7 +893,12 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
         first_span = false
         json_write_span(sb, span)
       }
-      sb.write_bytes(b"]}")
+      sb.write_char(']')
+      if scope.scope_schema_url != "" {
+        sb.write_bytes(b",\"schemaUrl\":")
+        json_write_escaped(sb, scope.scope_schema_url)
+      }
+      sb.write_char('}')
     }
     sb.write_bytes(b"]}")
   }

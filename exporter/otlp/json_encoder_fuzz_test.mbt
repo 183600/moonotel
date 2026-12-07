@@ -232,6 +232,8 @@ fn jf_random_span(rng : JfRng) -> @sdk.SpanData {
     resource: @sdk.ResourceAttributes::new(resource),
     scope_name: jf_random_text(rng, 3),
     scope_version: jf_random_text(rng, 2),
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

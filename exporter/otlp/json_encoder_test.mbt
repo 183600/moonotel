@@ -134,6 +134,8 @@ fn json_test_span() -> @sdk.SpanData {
     resource: @sdk.ResourceAttributes::new(resource),
     scope_name: "otel-test",
     scope_version: "1.0.0",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

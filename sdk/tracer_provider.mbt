@@ -399,15 +399,50 @@ pub fn TracerProviderSdk::is_disabled(self : TracerProviderSdk) -> Bool {
   self.disabled
 }
 
-// Create a tracer for the given instrumentation scope.
+// Copy instrumentation scope attributes, dropping empty keys because the
+// OpenTelemetry attribute data model requires non-empty attribute keys. The
+// returned map is owned by the tracer and never mutated.
+
+///|
+fn copy_scope_attributes(
+  attributes : Map[String, AttributeValue]?,
+) -> Map[String, AttributeValue] {
+  match attributes {
+    Some(values) => {
+      let copied : Map[String, AttributeValue] = Map(
+        [],
+        capacity=map_capacity_for_entries(values.length()),
+      )
+      for key, value in values {
+        if key != "" {
+          copied.set(key, copy_attribute_value(value))
+        }
+      }
+      copied
+    }
+    None => Map([], capacity=1)
+  }
+}
+
+// Create a tracer for the given instrumentation scope. `schema_url` and
+// `attributes` are optional instrumentation scope metadata, exported with the
+// OTLP `InstrumentationScope` and `ScopeSpans.schema_url` fields.
 
 ///|
 pub fn TracerProviderSdk::get_tracer(
   self : TracerProviderSdk,
   name : String,
   version? : String,
+  schema_url? : String,
+  attributes? : Map[String, AttributeValue],
 ) -> Tracer {
-  { provider: self, scope_name: name, scope_version: version.unwrap_or(""), }
+  {
+    provider: self,
+    scope_name: name,
+    scope_version: version.unwrap_or(""),
+    scope_schema_url: schema_url.unwrap_or(""),
+    scope_attributes: copy_scope_attributes(attributes),
+  }
 }
 
 ///|
@@ -627,10 +662,22 @@ pub fn no_op_tracer_provider() -> TracerProviderSdk {
 // call; the spans it creates are non-recording.
 
 ///|
-pub fn global_tracer(name : String, version? : String) -> Tracer {
+pub fn global_tracer(
+  name : String,
+  version? : String,
+  schema_url? : String,
+  attributes? : Map[String, AttributeValue],
+) -> Tracer {
   match global_provider.val {
-    Some(provider) => provider.get_tracer(name, version?)
-    None => no_op_tracer_provider().get_tracer(name, version?)
+    Some(provider) =>
+      provider.get_tracer(name, version?, schema_url?, attributes?)
+    None =>
+      no_op_tracer_provider().get_tracer(
+        name,
+        version?,
+        schema_url?,
+        attributes?,
+      )
   }
 }
 

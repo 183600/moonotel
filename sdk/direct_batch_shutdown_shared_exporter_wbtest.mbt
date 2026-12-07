@@ -70,6 +70,8 @@ fn direct_shutdown_span(name : String) -> SpanData {
     resource: ResourceAttributes::new(Map([], capacity=1)),
     scope_name: "direct-shutdown-shared-exporter",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

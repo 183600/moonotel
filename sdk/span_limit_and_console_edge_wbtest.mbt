@@ -102,6 +102,8 @@ test "console_format_renders_int_and_double_array_values" {
     resource: ResourceAttributes::new(Map([])),
     scope_name: "probe",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
   let rendered = format_span(data)
   assert_true(rendered.contains("ints=[1, -2, 3]"))

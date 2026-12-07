@@ -97,6 +97,8 @@ fn enum_case_span() -> @sdk.SpanData {
     resource: @sdk.ResourceAttributes::new(Map([])),
     scope_name: "enum-case",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

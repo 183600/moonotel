@@ -56,6 +56,8 @@ fn timeout_export_span() -> @sdk.SpanData {
     resource: @sdk.ResourceAttributes::new(Map([])),
     scope_name: "timeout",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

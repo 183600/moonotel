@@ -6,6 +6,8 @@ pub struct Tracer {
   provider : TracerProviderSdk
   scope_name : String
   scope_version : String
+  scope_schema_url : String
+  scope_attributes : Map[String, AttributeValue]
 }
 
 // The instrumentation scope name of this tracer.
@@ -20,6 +22,21 @@ pub fn Tracer::scope_name(self : Tracer) -> String {
 ///|
 pub fn Tracer::scope_version(self : Tracer) -> String {
   self.scope_version
+}
+
+// The instrumentation scope schema URL of this tracer, or an empty string
+// when no schema URL was supplied.
+
+///|
+pub fn Tracer::scope_schema_url(self : Tracer) -> String {
+  self.scope_schema_url
+}
+
+// A copy of the instrumentation scope attributes of this tracer.
+
+///|
+pub fn Tracer::scope_attributes(self : Tracer) -> Map[String, AttributeValue] {
+  copy_attribute_map(self.scope_attributes)
 }
 
 // Whether this tracer can export spans. False when the SDK is disabled through
@@ -87,6 +104,8 @@ pub fn Tracer::start_span(
       self.provider.resource.attributes_shared(),
       self.scope_name,
       self.scope_version,
+      self.scope_schema_url,
+      self.scope_attributes,
     )
   }
   // A custom IdGenerator is expected to return a 16-byte nonzero trace ID and
@@ -196,6 +215,8 @@ pub fn Tracer::start_span(
     self.provider.resource.attributes_shared(),
     self.scope_name,
     self.scope_version,
+    self.scope_schema_url,
+    self.scope_attributes,
   )
   // Sampling annotations supplement the attributes passed to span creation;
   // an explicit span attribute wins when both use the same key.

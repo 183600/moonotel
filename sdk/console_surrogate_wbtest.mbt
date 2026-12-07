@@ -46,6 +46,8 @@ test "console format escapes unpaired surrogates in all text fields" {
     resource: ResourceAttributes::new(Map([])),
     scope_name: "probe",
     scope_version: "0.0.1",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
   let rendered = format_span(data)
   assert_true(rendered.contains("name=span\\ud800"))

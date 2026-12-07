@@ -29,6 +29,8 @@ fn split_probe_span(name : String) -> @sdk.SpanData {
     resource: @sdk.ResourceAttributes::new(Map([], capacity=1)),
     scope_name: "scope",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 

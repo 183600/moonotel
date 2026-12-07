@@ -48,6 +48,8 @@ test "console format includes attributes and events" {
     resource: ResourceAttributes::new(Map([])),
     scope_name: "probe",
     scope_version: "0.0.1",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
   let rendered = format_span(data)
   assert_true(rendered.contains("name=GET /hello"))
@@ -91,6 +93,8 @@ test "console format omits empty detail blocks" {
     resource: ResourceAttributes::new(Map([])),
     scope_name: "probe",
     scope_version: "0.0.1",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
   let rendered = format_span(data)
   assert_true(rendered.contains("attributes=0 events=0 links=0"))
@@ -124,6 +128,8 @@ test "console format renders parent ids like bytes_to_hex" {
     resource: ResourceAttributes::new(Map([])),
     scope_name: "probe",
     scope_version: "0.0.1",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
   let rendered = format_span(data)
   assert_true(rendered.contains(" parent_span_id=070f00ab"))
@@ -185,6 +191,8 @@ test "console format escapes newlines in names attributes and events" {
     resource: ResourceAttributes::new(Map([])),
     scope_name: "probe",
     scope_version: "0.0.1",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
   let rendered = format_span(data)
   assert_false(rendered.contains("\n"))

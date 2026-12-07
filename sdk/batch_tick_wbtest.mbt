@@ -24,6 +24,8 @@ fn tick_probe_span(name : String) -> SpanData {
     resource: ResourceAttributes::new(Map([])),
     scope_name: "tick-probe",
     scope_version: "",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
   }
 }
 
