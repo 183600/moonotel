@@ -406,8 +406,10 @@ batch processor，再关闭 exporter，因此共享同一 exporter 的 processor
 ### 6.1 编码与响应
 
 OTLP 编码器为 protobuf 和 JSON 各自实现，响应解析器分别处理二进制和 JSON
-响应。编码时按 resource、scope、span 分组（scope 身份包含 name、version、
-schema URL 与 attributes），写入 ID、时间、属性、事件、link、状态和 flags；
+响应。编码时按 resource、scope、span 分组（resource 身份包含 attributes 与
+schema URL，scope 身份包含 name、version、schema URL 与 attributes）；
+resource 和 scope 的 schema URL 分别写入 `ResourceSpans.schema_url` 与
+`ScopeSpans.schema_url`，同时写入 ID、时间、属性、事件、link、状态和 flags；
 JSON 响应解析支持 `partial_success`。导出前的 live ID 校验会跳过结构已损坏
 的 span，link 只丢弃损坏的 ID 字段。
 

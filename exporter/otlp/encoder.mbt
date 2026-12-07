@@ -608,7 +608,7 @@ fn ResourceGroup::new(
   resource : Map[String, @sdk.AttributeValue],
   schema_url : String,
 ) -> ResourceGroup {
-  { resource, schema_url, scopes: [], size_hint: 0, scope_index: None }
+  { resource, schema_url, scopes: [], size_hint: 0, scope_index: None, }
 }
 
 // Whether every span shares the resource and scope of `first`, so the batch
@@ -984,7 +984,10 @@ pub fn encode_trace_request(spans : Array[@sdk.SpanData]) -> Bytes {
       first.scope_schema_url.length() +
       estimate_attributes_size(first.scope_attributes) +
       spans_hint
-    let total_hint = 64 + resource_size_hint(shared_resource) + scopes_hint
+    let total_hint = 64 +
+      resource_size_hint(shared_resource) +
+      first.resource.schema_url().length() +
+      scopes_hint
     let writer = take_root_writer(total_hint)
     let resource_spans_pos = writer.begin_message(1)
     encode_resource(writer, shared_resource)
@@ -1002,6 +1005,9 @@ pub fn encode_trace_request(spans : Array[@sdk.SpanData]) -> Bytes {
       writer.write_string_field(3, first.scope_schema_url)
     }
     writer.end_message(scope_spans_pos)
+    if first.resource.schema_url() != "" {
+      writer.write_string_field(3, first.resource.schema_url())
+    }
     writer.end_message(resource_spans_pos)
     let bytes = writer.to_bytes()
     release_root_writer(writer)
@@ -1011,7 +1017,10 @@ pub fn encode_trace_request(spans : Array[@sdk.SpanData]) -> Bytes {
   let groups = group_spans(spans)
   let mut total_hint = 32
   for group in groups {
-    total_hint = total_hint + 32 + resource_size_hint(group.resource)
+    total_hint = total_hint +
+      32 +
+      resource_size_hint(group.resource) +
+      group.schema_url.length()
     for scope in group.scopes {
       total_hint = total_hint + scope_size_hint(scope)
     }
@@ -1043,6 +1052,9 @@ pub fn encode_trace_request(spans : Array[@sdk.SpanData]) -> Bytes {
         scope_spans.write_string_field(3, scope.scope_schema_url)
       }
       resource_spans.append_message(2, scope_spans)
+    }
+    if group.schema_url != "" {
+      resource_spans.write_string_field(3, group.schema_url)
     }
     writer.append_message(1, resource_spans)
   }

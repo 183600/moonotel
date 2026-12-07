@@ -246,7 +246,10 @@ it from a `Context`.
 instrumentation scope. `Tracer::scope_schema_url` and `Tracer::scope_attributes`
 expose them, and exporters emit them as the OTLP `InstrumentationScope`
 attributes and `ScopeSpans.schema_url`; spans with a different scope identity
-(schema URL or attributes) are grouped separately.
+(schema URL or attributes) are grouped separately. A resource configured with
+`Resource::with_schema_url` (or `schema_url=` on `Resource::new`) is exported as
+`ResourceSpans.schema_url`, and resources with different schema URLs form
+separate `ResourceSpans` groups.
 
 Attribute keys must be non-empty, as required by the OpenTelemetry data model.
 An empty key passed to a span, event, link or resource setter is ignored: it is

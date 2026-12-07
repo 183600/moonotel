@@ -813,7 +813,11 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
       spans_hint = spans_hint + estimate_span_size(data)
     }
     let size_hint = 64 +
-      resource_size_hint(shared_resource) * 2 +
+      (
+        resource_size_hint(shared_resource) +
+        first.resource.schema_url().length()
+      ) *
+      2 +
       (
         32 +
         first.scope_name.length() +
@@ -847,7 +851,12 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
       sb.write_bytes(b",\"schemaUrl\":")
       json_write_escaped(sb, first.scope_schema_url)
     }
-    sb.write_bytes(b"}]}]}")
+    sb.write_char('}')
+    if first.resource.schema_url() != "" {
+      sb.write_bytes(b",\"schemaUrl\":")
+      json_write_escaped(sb, first.resource.schema_url())
+    }
+    sb.write_bytes(b"]}]}")
     return sb.to_bytes()
   }
   let groups = group_spans(spans)
@@ -855,7 +864,8 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
   for group in groups {
     // Resource attributes are emitted by every group as well; JSON quotes and
     // escapes them, so their binary estimate is doubled like the span payload.
-    size_hint = size_hint + resource_size_hint(group.resource) * 2
+    size_hint = size_hint +
+      (resource_size_hint(group.resource) + group.schema_url.length()) * 2
     for scope in group.scopes {
       size_hint = size_hint + scope_size_hint(scope) * 2
     }
@@ -900,7 +910,12 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
       }
       sb.write_char('}')
     }
-    sb.write_bytes(b"]}")
+    sb.write_char(']')
+    if group.schema_url != "" {
+      sb.write_bytes(b",\"schemaUrl\":")
+      json_write_escaped(sb, group.schema_url)
+    }
+    sb.write_char('}')
   }
   sb.write_bytes(b"]}")
   sb.to_bytes()

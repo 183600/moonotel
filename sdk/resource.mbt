@@ -243,7 +243,7 @@ fn copy_attributes(
 
 ///|
 pub fn Resource::empty() -> Resource {
-  { attributes: Map([], capacity=1), schema_url: "" }
+  { attributes: Map([], capacity=1), schema_url: "", }
 }
 
 // Create a resource from an attribute map. The map is copied and entries with
@@ -259,8 +259,8 @@ pub fn Resource::new(
 ) -> Resource {
   let schema_url = schema_url.unwrap_or("")
   match attributes {
-    Some(values) => { attributes: copy_attributes(values), schema_url }
-    None => { attributes: Map([], capacity=1), schema_url }
+    Some(values) => { attributes: copy_attributes(values), schema_url, }
+    None => { attributes: Map([], capacity=1), schema_url, }
   }
 }
 
@@ -278,7 +278,7 @@ pub fn Resource::with_schema_url(
   self : Resource,
   schema_url : String,
 ) -> Resource {
-  { attributes: self.attributes, schema_url }
+  { attributes: self.attributes, schema_url, }
 }
 
 // The attribute map of this resource, as a fresh copy.
@@ -293,7 +293,7 @@ pub fn Resource::attributes(self : Resource) -> Map[String, AttributeValue] {
 
 ///|
 fn Resource::snapshot(self : Resource) -> ResourceAttributes {
-  { shared: self.attributes, schema_url: self.schema_url, own: None }
+  { shared: self.attributes, schema_url: self.schema_url, own: None, }
 }
 
 // The value of `key`, or None when the resource does not carry it.
@@ -338,7 +338,7 @@ pub fn Resource::with_attribute(
     map_capacity_for_entries(self.attributes.length() + 1),
   )
   attributes.set(key, copy_attribute_value(value))
-  { attributes, schema_url: self.schema_url }
+  { attributes, schema_url: self.schema_url, }
 }
 
 // Merge `other` into this resource. Values from `other` win over values of
@@ -369,7 +369,7 @@ pub fn Resource::merge(self : Resource, other : Resource) -> Resource {
   } else {
     ""
   }
-  { attributes, schema_url }
+  { attributes, schema_url, }
 }
 
 // The `service.name` of this resource, or `unknown_service` when it is
@@ -416,9 +416,9 @@ pub fn ResourceAttributes::new(
   // Share the map in the common case. Only an invalid empty key forces a
   // filtered copy, so creating a snapshot stays O(1) for SDK-built resources.
   if attributes.contains("") {
-    { shared: copy_attributes(attributes), schema_url, own: None }
+    { shared: copy_attributes(attributes), schema_url, own: None, }
   } else {
-    { shared: attributes, schema_url, own: None }
+    { shared: attributes, schema_url, own: None, }
   }
 }
 
@@ -653,7 +653,7 @@ pub fn Resource::from_env(service_name? : String) -> Resource {
   attributes.set(TELEMETRY_SDK_NAME, StringValue("opentelemetry"))
   attributes.set(TELEMETRY_SDK_LANGUAGE, StringValue("moonbit"))
   attributes.set(TELEMETRY_SDK_VERSION, StringValue(SDK_VERSION))
-  { attributes, schema_url: "" }
+  { attributes, schema_url: "", }
 }
 
 // A source of resource attributes.
