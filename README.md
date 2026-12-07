@@ -249,7 +249,9 @@ attributes and `ScopeSpans.schema_url`; spans with a different scope identity
 (schema URL or attributes) are grouped separately. A resource configured with
 `Resource::with_schema_url` (or `schema_url=` on `Resource::new`) is exported as
 `ResourceSpans.schema_url`, and resources with different schema URLs form
-separate `ResourceSpans` groups.
+separate `ResourceSpans` groups. `Resource::merge` preserves the schema URL
+when one side is empty or both sides match; conflicting non-empty schema URLs
+clear the merged schema URL.
 
 Attribute keys must be non-empty, as required by the OpenTelemetry data model.
 An empty key passed to a span, event, link or resource setter is ignored: it is
