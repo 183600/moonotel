@@ -355,9 +355,10 @@ fn Tracer::enter_scoped_span(
 // (including baggage) while an explicit `parent` overrides the span parent.
 // The span is ended and the previous context restored when `f` returns or
 // raises. An error raised by `f` is recorded on the span (following the
-// exception semantic conventions: an `exception` event, an `error.type`
-// attribute and an `Error` status) before being re-raised; the span status is
-// only overwritten when it has not already been set to `Ok`.
+// exception semantic conventions: an `exception` event with
+// `exception.escaped=true`, an `error.type` attribute and an `Error` status)
+// before being re-raised; the span status is only overwritten when it has not
+// already been set to `Ok`.
 
 ///|
 pub fn[X] Tracer::with_span(
@@ -403,7 +404,7 @@ fn record_raised_error(span : SpanSdk, error : Error) -> Unit {
   let message = exception_message(error)
   span.set_attribute(ERROR_TYPE, StringValue(type_name))
   span.set_status(@api.StatusCode::Error, description=message)
-  span.record_exception(error)
+  span.record_exception(error, escaped=true)
 }
 
 // Async counterpart of `with_span`: run the async `f` with a new span that

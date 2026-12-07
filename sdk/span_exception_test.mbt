@@ -168,3 +168,22 @@ test "record_exception additional attributes override the stacktrace" {
     Some(@sdk.StringValue("override")),
   )
 }
+
+///|
+test "record_exception records the escaped flag only when true" {
+  let (span, exporter) = exception_test_setup(@sdk.Sampler::always_on())
+  span.record_exception(TestError("boom"))
+  span.end()
+  let plain = exporter.spans[0]
+  assert_eq(plain.events[0].attributes.get(@sdk.EXCEPTION_ESCAPED), None)
+  let (escaped_span, escaped_exporter) = exception_test_setup(
+    @sdk.Sampler::always_on(),
+  )
+  escaped_span.record_exception(TestError("boom"), escaped=true)
+  escaped_span.end()
+  let escaped = escaped_exporter.spans[0]
+  assert_eq(
+    escaped.events[0].attributes.get(@sdk.EXCEPTION_ESCAPED),
+    Some(@sdk.BoolValue(true)),
+  )
+}

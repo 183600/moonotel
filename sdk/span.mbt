@@ -880,6 +880,7 @@ pub fn SpanSdk::record_exception(
   error : Error,
   exception_type? : String,
   stacktrace? : String,
+  escaped? : Bool,
   attributes? : Map[String, AttributeValue],
   time_unix_nano? : Int64,
 ) -> Unit {
@@ -897,6 +898,11 @@ pub fn SpanSdk::record_exception(
       Some(value) =>
         event_attributes.set(EXCEPTION_STACKTRACE, StringValue(value))
       None => ()
+    }
+    // `exception.escaped` is only recorded when true; the convention says the
+    // attribute SHOULD be omitted when the exception did not escape.
+    if escaped.unwrap_or(false) {
+      event_attributes.set(EXCEPTION_ESCAPED, BoolValue(true))
     }
     match attributes {
       Some(extra) =>

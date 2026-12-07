@@ -19,6 +19,8 @@ pub const DEPLOYMENT_ENVIRONMENT_NAME : String = "deployment.environment.name"
 
 pub const ERROR_TYPE : String = "error.type"
 
+pub const EXCEPTION_ESCAPED : String = "exception.escaped"
+
 pub const EXCEPTION_MESSAGE : String = "exception.message"
 
 pub const EXCEPTION_STACKTRACE : String = "exception.stacktrace"
@@ -440,7 +442,7 @@ pub fn SpanSdk::links(Self) -> Array[SpanLink]
 pub fn SpanSdk::name(Self) -> String
 pub fn SpanSdk::parent_is_remote(Self) -> Bool?
 pub fn SpanSdk::parent_span_id(Self) -> Array[Int32]
-pub fn SpanSdk::record_exception(Self, Error, exception_type? : String, stacktrace? : String, attributes? : Map[String, AttributeValue], time_unix_nano? : Int64) -> Unit
+pub fn SpanSdk::record_exception(Self, Error, exception_type? : String, stacktrace? : String, escaped? : Bool, attributes? : Map[String, AttributeValue], time_unix_nano? : Int64) -> Unit
 pub fn SpanSdk::set_attribute(Self, String, AttributeValue) -> Unit
 pub fn SpanSdk::set_attributes(Self, Map[String, AttributeValue]) -> Unit
 pub fn SpanSdk::set_bool_array_attribute(Self, String, Array[Bool]) -> Unit

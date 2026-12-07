@@ -102,3 +102,6 @@ pub const EXCEPTION_MESSAGE : String = "exception.message"
 
 ///|
 pub const EXCEPTION_STACKTRACE : String = "exception.stacktrace"
+
+///|
+pub const EXCEPTION_ESCAPED : String = "exception.escaped"

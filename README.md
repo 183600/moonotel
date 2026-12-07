@@ -378,7 +378,8 @@ parent received through a propagator, and `None` when a manually constructed
 `Tracer::with_span` and its async counterpart `Tracer::with_span_async` record
 an error raised by their callback before re-raising it. They use the same triple
 as the HTTP instrumentation: an `exception` event with `exception.type` /
-`exception.message`, an `error.type` attribute, and an `Error` status. The
+`exception.message` and `exception.escaped=true` (the exception escapes the
+span's scope), an `error.type` attribute, and an `Error` status. The
 status description carries the exception message, following the recording-errors
 convention, while `error.type` carries the exception type. The status is left
 alone when the callback already set it to `Ok`, because `Ok` is final under the

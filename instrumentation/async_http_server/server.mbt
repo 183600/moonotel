@@ -2322,7 +2322,7 @@ async fn serve_call(
             @sdk.StringValue(type_name),
           )
           server_span.set_status(@api.StatusCode::Error, description=message)
-          server_span.record_exception(error)
+          server_span.record_exception(error, escaped=true)
         }
         None => ()
       }

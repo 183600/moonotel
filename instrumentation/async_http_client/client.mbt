@@ -1452,7 +1452,7 @@ fn record_request_error(span : @sdk.SpanSdk, error : Error) -> Unit {
   let message = @debug.to_string(error)
   span.set_attribute(@sdk.ERROR_TYPE, @sdk.StringValue(type_name))
   span.set_status(@api.StatusCode::Error, description=message)
-  span.record_exception(error)
+  span.record_exception(error, escaped=true)
 }
 
 ///|

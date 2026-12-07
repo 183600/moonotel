@@ -160,3 +160,21 @@ test "with_span keeps an Ok status set by the callback even when it raises" {
     _ => fail("error.type attribute is missing")
   }
 }
+
+///|
+test "with_span marks an escaping exception as escaped" {
+  let (tracer, exporter) = exception_tracer()
+  let raised = try {
+    tracer.with_span("escaping", _ => raise WithSpanBoom("boom"))
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(raised)
+  let data = exporter.spans[0]
+  assert_eq(data.events.length(), 1)
+  assert_eq(
+    data.events[0].attributes.get(@sdk.EXCEPTION_ESCAPED),
+    Some(@sdk.BoolValue(true)),
+  )
+}
