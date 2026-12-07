@@ -260,6 +260,16 @@ test "json_decode_rejects_deep_nesting" {
 }
 
 ///|
+test "json_decode_preserves_raw_unicode_after_escapes" {
+  let message = json_failure_message(
+    decode_json_body(
+      "{\"partialSuccess\":{\"rejectedSpans\":1,\"errorMessage\":\"line\\n世界 café \\u0041\"}}",
+    ),
+  )
+  assert_true(message.contains("line\n世界 café A"))
+}
+
+///|
 test "json_decode_handles_unicode_escapes" {
   let message = json_failure_message(
     decode_json_body(
