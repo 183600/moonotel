@@ -152,7 +152,7 @@ pub fn Tracer::start_span(
       let generated = self.provider.id_generator.generate_trace_id()
       if generated_id_is_valid(generated, 16) {
         (
-          generated,
+          generated.copy(),
           self.provider.id_generator.generates_random_trace_ids(),
           no_parent_span_id,
           "",
@@ -169,7 +169,7 @@ pub fn Tracer::start_span(
   }
   let generated_span_id = self.provider.id_generator.generate_span_id()
   let span_id = if generated_id_is_valid(generated_span_id, 8) {
-    generated_span_id
+    generated_span_id.copy()
   } else {
     fallback_id_generator().generate_span_id()
   }
