@@ -1036,8 +1036,8 @@ fn forwarded_host(
         None
       } else {
         match split_host_authority(value.to_owned(), 80) {
-          Some(_) => Some(value.to_owned())
-          None => None
+          Some((_, port)) if port >= 0 => Some(value.to_owned())
+          _ => None
         }
       }
     }
@@ -1054,8 +1054,8 @@ fn x_forwarded_host(
   match first_header_token(headers, "x-forwarded-host") {
     Some(value) =>
       match split_host_authority(value, 80) {
-        Some(_) => Some(value)
-        None => None
+        Some((_, port)) if port >= 0 => Some(value)
+        _ => None
       }
     None => None
   }

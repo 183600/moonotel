@@ -175,6 +175,34 @@ test "effective_forwarded_host_prefers_forwarded_and_skips_invalid_values" {
 }
 
 ///|
+test "effective_forwarded_host_skips_invalid_explicit_ports" {
+  assert_eq(
+    effective_forwarded_host(
+      ows_header_map([
+        ("Forwarded", "host=f.example.com:not-a-port"),
+        ("X-Forwarded-Host", "x.example.com:8443"),
+      ]),
+    ),
+    Some("x.example.com:8443"),
+  )
+  assert_eq(
+    effective_forwarded_host(
+      ows_header_map([
+        ("Forwarded", "host=\"[2001:db8::1]:65536\""),
+        ("X-Forwarded-Host", "x.example.com"),
+      ]),
+    ),
+    Some("x.example.com"),
+  )
+  assert_eq(
+    effective_forwarded_host(
+      ows_header_map([("X-Forwarded-Host", "x.example.com:65536")]),
+    ),
+    None,
+  )
+}
+
+///|
 test "parse_forwarded_node_accepts_ip_literals_and_ports" {
   assert_eq(parse_forwarded_node("192.0.2.43"), Some(("192.0.2.43", None)))
   assert_eq(
@@ -451,4 +479,25 @@ test "record_host_attributes_falls_back_from_an_invalid_forwarded_host" {
     Some(@sdk.StringValue("example.com")),
   )
   assert_eq(data.attributes.get(@sdk.SERVER_PORT), Some(@sdk.IntValue(9090)))
+}
+
+///|
+test "record_host_attributes_falls_back_from_a_forwarded_host_with_an_invalid_port" {
+  let (span, exporter) = host_attribute_span()
+  record_host_attributes(
+    span,
+    ows_header_map([
+      ("Host", "example.com:9090"),
+      ("Forwarded", "host=public.example.com:not-a-port"),
+      ("X-Forwarded-Host", "proxy.example.com:8443"),
+    ]),
+    "/items",
+  )
+  span.end()
+  let data = exporter.exported_spans()[0]
+  assert_eq(
+    data.attributes.get(@sdk.SERVER_ADDRESS),
+    Some(@sdk.StringValue("proxy.example.com")),
+  )
+  assert_eq(data.attributes.get(@sdk.SERVER_PORT), Some(@sdk.IntValue(8443)))
 }
