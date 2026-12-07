@@ -163,17 +163,16 @@ test "export_retries_retryable_status" {
 }
 
 ///|
-test "export_retries_request_timeout_status" {
-  // OTLP lists 408 alongside 429/502/503/504 as a retryable response.
-  let mock = mock_transport(200)
-  mock.responses.push(408)
+test "export_does_not_retry_request_timeout_status" {
+  // OTLP only allows 429/502/503/504 to be retried; 408 is permanent.
+  let mock = mock_transport(408)
   let exporter = @otlp.OtlpHttpExporter::new(
-    @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318", max_retries=1),
+    @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318", max_retries=3),
     mock.as_transport(),
   )
   let result = exporter.export_spans([test_span()])
-  assert_true(result.is_success())
-  assert_eq(mock.urls.length(), 2)
+  assert_false(result.is_success())
+  assert_eq(mock.urls.length(), 1)
 }
 
 ///|
