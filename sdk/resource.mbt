@@ -13,6 +13,7 @@
 ///|
 pub struct Resource {
   attributes : Map[String, AttributeValue]
+  schema_url : String
 }
 
 // Reverse table: the 0-15 value of each ASCII hex digit, -1 for every other
@@ -242,19 +243,42 @@ fn copy_attributes(
 
 ///|
 pub fn Resource::empty() -> Resource {
-  { attributes: Map([], capacity=1), }
+  { attributes: Map([], capacity=1), schema_url: "" }
 }
 
 // Create a resource from an attribute map. The map is copied and entries with
 // an empty key are dropped, since the OpenTelemetry data model requires
-// non-empty attribute keys.
+// non-empty attribute keys. `schema_url` optionally identifies the semantic
+// conventions the attributes conform to; it is exported as the OTLP
+// `ResourceSpans.schema_url` field.
 
 ///|
-pub fn Resource::new(attributes? : Map[String, AttributeValue]) -> Resource {
+pub fn Resource::new(
+  attributes? : Map[String, AttributeValue],
+  schema_url? : String,
+) -> Resource {
+  let schema_url = schema_url.unwrap_or("")
   match attributes {
-    Some(values) => { attributes: copy_attributes(values), }
-    None => Resource::empty()
+    Some(values) => { attributes: copy_attributes(values), schema_url }
+    None => { attributes: Map([], capacity=1), schema_url }
   }
+}
+
+// The schema URL of this resource, or an empty string when none was set.
+
+///|
+pub fn Resource::schema_url(self : Resource) -> String {
+  self.schema_url
+}
+
+// Derive a resource with the given schema URL. The original is unchanged.
+
+///|
+pub fn Resource::with_schema_url(
+  self : Resource,
+  schema_url : String,
+) -> Resource {
+  { attributes: self.attributes, schema_url }
 }
 
 // The attribute map of this resource, as a fresh copy.
@@ -264,12 +288,12 @@ pub fn Resource::attributes(self : Resource) -> Map[String, AttributeValue] {
   copy_attributes(self.attributes)
 }
 
-// The attribute map backing this resource, shared with the caller. Callers
-// must not mutate it.
+// A snapshot of this resource for a span. The attribute map is shared, not
+// copied; callers must not mutate it.
 
 ///|
-fn Resource::attributes_shared(self : Resource) -> Map[String, AttributeValue] {
-  self.attributes
+fn Resource::snapshot(self : Resource) -> ResourceAttributes {
+  { shared: self.attributes, schema_url: self.schema_url, own: None }
 }
 
 // The value of `key`, or None when the resource does not carry it.
@@ -314,11 +338,14 @@ pub fn Resource::with_attribute(
     map_capacity_for_entries(self.attributes.length() + 1),
   )
   attributes.set(key, copy_attribute_value(value))
-  { attributes, }
+  { attributes, schema_url: self.schema_url }
 }
 
 // Merge `other` into this resource. Values from `other` win over values of
-// this resource; neither input is modified.
+// this resource; neither input is modified. The schema URL follows the
+// OpenTelemetry merge rules: an empty side defers to the other side, equal
+// URLs are preserved, and conflicting non-empty URLs clear the result because
+// no single schema describes the merged attributes.
 
 ///|
 pub fn Resource::merge(self : Resource, other : Resource) -> Resource {
@@ -333,7 +360,16 @@ pub fn Resource::merge(self : Resource, other : Resource) -> Resource {
       attributes.set(key, copy_attribute_value(value))
     }
   }
-  { attributes, }
+  let schema_url = if self.schema_url == "" {
+    other.schema_url
+  } else if other.schema_url == "" {
+    self.schema_url
+  } else if self.schema_url == other.schema_url {
+    self.schema_url
+  } else {
+    ""
+  }
+  { attributes, schema_url }
 }
 
 // The `service.name` of this resource, or `unknown_service` when it is
@@ -360,6 +396,7 @@ pub fn Resource::service_name(self : Resource) -> String {
 ///|
 pub struct ResourceAttributes {
   shared : Map[String, AttributeValue]
+  schema_url : String
   mut own : Map[String, AttributeValue]?
 }
 
@@ -367,18 +404,30 @@ pub struct ResourceAttributes {
 // copied; the caller must not mutate it after handing it over (the SDK only
 // hands over the provider's private resource map). An empty attribute key is
 // invalid, so a map containing one is copied without that entry.
+// `schema_url` optionally identifies the semantic conventions the attributes
+// conform to.
 
 ///|
 pub fn ResourceAttributes::new(
   attributes : Map[String, AttributeValue],
+  schema_url? : String,
 ) -> ResourceAttributes {
+  let schema_url = schema_url.unwrap_or("")
   // Share the map in the common case. Only an invalid empty key forces a
   // filtered copy, so creating a snapshot stays O(1) for SDK-built resources.
   if attributes.contains("") {
-    { shared: copy_attributes(attributes), own: None, }
+    { shared: copy_attributes(attributes), schema_url, own: None }
   } else {
-    { shared: attributes, own: None, }
+    { shared: attributes, schema_url, own: None }
   }
+}
+
+// The schema URL of this resource snapshot, or an empty string when none was
+// set.
+
+///|
+pub fn ResourceAttributes::schema_url(self : ResourceAttributes) -> String {
+  self.schema_url
 }
 
 // The map backing this snapshot, shared with the SDK itself. Callers inside
@@ -548,7 +597,11 @@ pub fn ResourceAttributes::clear(self : ResourceAttributes) -> Unit {
 pub fn ResourceAttributes::copy(
   self : ResourceAttributes,
 ) -> ResourceAttributes {
-  { shared: copy_attributes(self.raw_map()), own: None, }
+  {
+    shared: copy_attributes(self.raw_map()),
+    schema_url: self.schema_url,
+    own: None,
+  }
 }
 
 // Iterators over the snapshot's keys and values, and its pairs as an array.
@@ -600,7 +653,7 @@ pub fn Resource::from_env(service_name? : String) -> Resource {
   attributes.set(TELEMETRY_SDK_NAME, StringValue("opentelemetry"))
   attributes.set(TELEMETRY_SDK_LANGUAGE, StringValue("moonbit"))
   attributes.set(TELEMETRY_SDK_VERSION, StringValue(SDK_VERSION))
-  { attributes, }
+  { attributes, schema_url: "" }
 }
 
 // A source of resource attributes.

@@ -595,6 +595,7 @@ fn ScopeGroup::new(
 ///|
 priv struct ResourceGroup {
   resource : Map[String, @sdk.AttributeValue]
+  schema_url : String
   scopes : Array[ScopeGroup]
   mut size_hint : Int32
   // Index of the canonical scope identity into `scopes`, built when a group
@@ -605,8 +606,9 @@ priv struct ResourceGroup {
 ///|
 fn ResourceGroup::new(
   resource : Map[String, @sdk.AttributeValue],
+  schema_url : String,
 ) -> ResourceGroup {
-  { resource, scopes: [], size_hint: 0, scope_index: None, }
+  { resource, schema_url, scopes: [], size_hint: 0, scope_index: None }
 }
 
 // Whether every span shares the resource and scope of `first`, so the batch
@@ -618,9 +620,11 @@ fn spans_share_one_group(
   first : @sdk.SpanData,
 ) -> Bool {
   let shared_resource = first.resource.as_map()
+  let shared_schema_url = first.resource.schema_url()
   for i = 1; i < spans.length(); i = i + 1 {
     let data = spans[i]
-    if !resources_equal(shared_resource, data.resource.as_map()) ||
+    if data.resource.schema_url() != shared_schema_url ||
+      !resources_equal(shared_resource, data.resource.as_map()) ||
       data.scope_name != first.scope_name ||
       data.scope_version != first.scope_version ||
       data.scope_schema_url != first.scope_schema_url ||
@@ -754,21 +758,46 @@ fn estimate_span_size(data : @sdk.SpanData) -> Int32 {
   size
 }
 
+// Canonical key for grouping spans that share a resource and schema URL. The
+// `s` prefix cannot collide with a plain resource key, which is either empty
+// or starts with the decimal length of the first attribute key.
+
+///|
+fn resource_key_with_schema(
+  resource : Map[String, @sdk.AttributeValue],
+  schema_url : String,
+) -> String {
+  if schema_url == "" {
+    return resource_key(resource)
+  }
+  let key = resource_key(resource)
+  let sb = StringBuilder()
+  sb.write_char('s')
+  write_decimal(sb, schema_url.length())
+  sb.write_char(':')
+  sb.write_string(schema_url)
+  write_decimal(sb, key.length())
+  sb.write_char(':')
+  sb.write_string(key)
+  sb.to_string()
+}
+
 // Canonical keys of resources already seen while grouping a batch, matched by
-// value.
+// value and schema URL.
 
 ///|
 fn cached_resource_key(
   resource : Map[String, @sdk.AttributeValue],
-  cache : Array[(Map[String, @sdk.AttributeValue], String)],
+  schema_url : String,
+  cache : Array[(Map[String, @sdk.AttributeValue], String, String)],
 ) -> String {
   for entry in cache {
-    if resources_equal(entry.0, resource) {
-      return entry.1
+    if entry.1 == schema_url && resources_equal(entry.0, resource) {
+      return entry.2
     }
   }
-  let key = resource_key(resource)
-  cache.push((resource, key))
+  let key = resource_key_with_schema(resource, schema_url)
+  cache.push((resource, schema_url, key))
   key
 }
 
@@ -777,6 +806,7 @@ fn group_spans(spans : Array[@sdk.SpanData]) -> Array[ResourceGroup] {
   let groups : Array[ResourceGroup] = []
   let mut resource_index : Map[String, Int32]? = None
   let mut last_resource : Map[String, @sdk.AttributeValue]? = None
+  let mut last_schema_url = ""
   // Index of the group for `last_resource`.
   let mut last_index = -1
   // Whether the key of `groups[last_index]` has not been registered in
@@ -785,22 +815,26 @@ fn group_spans(spans : Array[@sdk.SpanData]) -> Array[ResourceGroup] {
   // Keys of resources already seen, keyed by physical identity. Allocated on
   // the first switch away from a resource.
   let mut known_resource_keys : Array[
-    (Map[String, @sdk.AttributeValue], String),
+    (Map[String, @sdk.AttributeValue], String, String),
   ]? = None
   // Scope group of the last matched span.
   let mut cached_group_index = -1
   let mut cached_scope : ScopeGroup? = None
   for data in spans {
     let data_resource = data.resource.as_map()
+    let data_schema_url = data.resource.schema_url()
     let index = match last_resource {
       Some(resource) =>
-        if resources_equal(resource, data_resource) {
+        if resources_equal(resource, data_resource) &&
+          last_schema_url == data_schema_url {
           last_index
         } else {
           let keys = match known_resource_keys {
             Some(keys) => keys
             None => {
-              let keys : Array[(Map[String, @sdk.AttributeValue], String)] = []
+              let keys : Array[
+                (Map[String, @sdk.AttributeValue], String, String),
+              ] = []
               known_resource_keys = Some(keys)
               keys
             }
@@ -816,11 +850,15 @@ fn group_spans(spans : Array[@sdk.SpanData]) -> Array[ResourceGroup] {
             }
             // The key of a newly created group is computed on the first
             // switch away from it.
-            let key = cached_resource_key(groups[last_index].resource, keys)
+            let key = cached_resource_key(
+              groups[last_index].resource,
+              groups[last_index].schema_url,
+              keys,
+            )
             index_map.set(key, last_index)
             unindexed = false
           }
-          let key = cached_resource_key(data_resource, keys)
+          let key = cached_resource_key(data_resource, data_schema_url, keys)
           let known : Int32? = match resource_index {
             Some(map) => map.get(key)
             None => None
@@ -828,19 +866,20 @@ fn group_spans(spans : Array[@sdk.SpanData]) -> Array[ResourceGroup] {
           match known {
             Some(index) => index
             None => {
-              groups.push(ResourceGroup::new(data_resource))
+              groups.push(ResourceGroup::new(data_resource, data_schema_url))
               unindexed = true
               groups.length() - 1
             }
           }
         }
       None => {
-        groups.push(ResourceGroup::new(data_resource))
+        groups.push(ResourceGroup::new(data_resource, data_schema_url))
         unindexed = true
         groups.length() - 1
       }
     }
     last_resource = Some(data_resource)
+    last_schema_url = data_schema_url
     last_index = index
     let target = groups[index]
     let span_hint = estimate_span_size(data)

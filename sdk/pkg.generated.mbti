@@ -243,6 +243,7 @@ pub impl SpanProcessor for MultiSpanProcessor
 
 pub struct Resource {
   attributes : Map[String, AttributeValue]
+  schema_url : String
 }
 pub fn Resource::attributes(Self) -> Map[String, AttributeValue]
 pub fn Resource::detect(Array[&ResourceDetector]) -> Self
@@ -252,12 +253,15 @@ pub fn Resource::get(Self, String) -> AttributeValue?
 pub fn Resource::is_empty(Self) -> Bool
 pub fn Resource::length(Self) -> Int32
 pub fn Resource::merge(Self, Self) -> Self
-pub fn Resource::new(attributes? : Map[String, AttributeValue]) -> Self
+pub fn Resource::new(attributes? : Map[String, AttributeValue], schema_url? : String) -> Self
+pub fn Resource::schema_url(Self) -> String
 pub fn Resource::service_name(Self) -> String
 pub fn Resource::with_attribute(Self, String, AttributeValue) -> Self
+pub fn Resource::with_schema_url(Self, String) -> Self
 
 pub struct ResourceAttributes {
   shared : Map[String, AttributeValue]
+  schema_url : String
   mut own : Map[String, AttributeValue]?
 }
 pub fn ResourceAttributes::as_map(Self) -> Map[String, AttributeValue]
@@ -271,8 +275,9 @@ pub fn ResourceAttributes::iter(Self) -> Iter[(String, AttributeValue)]
 pub fn ResourceAttributes::iter2(Self) -> Iter2[String, AttributeValue]
 pub fn ResourceAttributes::keys(Self) -> Iter[String]
 pub fn ResourceAttributes::length(Self) -> Int32
-pub fn ResourceAttributes::new(Map[String, AttributeValue]) -> Self
+pub fn ResourceAttributes::new(Map[String, AttributeValue], schema_url? : String) -> Self
 pub fn ResourceAttributes::remove(Self, String) -> Unit
+pub fn ResourceAttributes::schema_url(Self) -> String
 pub fn ResourceAttributes::set(Self, String, AttributeValue) -> Unit
 pub fn ResourceAttributes::to_array(Self) -> Array[(String, AttributeValue)]
 pub fn ResourceAttributes::values(Self) -> Iter[AttributeValue]
@@ -417,7 +422,7 @@ pub struct SpanSdk {
   mut dropped_events : Int32
   mut dropped_links : Int32
   processors : Array[&SpanProcessor]
-  resource : Map[String, AttributeValue]
+  resource : ResourceAttributes
   scope_name : String
   scope_version : String
   scope_schema_url : String

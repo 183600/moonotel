@@ -124,7 +124,7 @@ pub struct SpanSdk {
   // Shared with the provider. Once it is set, no further processor callbacks
   // may run, even when a processor shuts the provider down reentrantly.
   priv provider_shutdown : Ref[Bool]
-  resource : Map[String, AttributeValue]
+  resource : ResourceAttributes
   scope_name : String
   scope_version : String
   scope_schema_url : String
@@ -150,7 +150,7 @@ fn create_span(
   limits : SpanLimits,
   processors : Array[&SpanProcessor],
   provider_shutdown : Ref[Bool],
-  resource : Map[String, AttributeValue],
+  resource : ResourceAttributes,
   scope_name : String,
   scope_version : String,
   scope_schema_url : String,
@@ -1113,7 +1113,7 @@ fn SpanData::take_from_span(span : SpanSdk) -> SpanData {
     dropped_links_count: span.dropped_links,
     status: span.status,
     status_description: span.status_description,
-    resource: ResourceAttributes::new(span.resource),
+    resource: span.resource.copy(),
     scope_name: span.scope_name,
     scope_version: span.scope_version,
     scope_schema_url: span.scope_schema_url,
