@@ -709,6 +709,9 @@ priv enum LimitedHttpResponse {
   TooLarge
 }
 
+///|
+const RESPONSE_BUFFER_INITIAL_CAPACITY : Int32 = 65536
+
 // POST `body` and read at most `max_response_size` response bytes. Reading
 // through the streaming client keeps the limit effective before the whole
 // body (including a gzip-expanded body) has been buffered, for both successful
@@ -725,13 +728,28 @@ async fn post_with_response_limit(
   defer client.close()
   client.write(body)
   let response = client.end_request()
-  let buffer = FixedArray::make(max_response_size, b'\x00')
+  let initial_capacity = if max_response_size < RESPONSE_BUFFER_INITIAL_CAPACITY {
+    max_response_size
+  } else {
+    RESPONSE_BUFFER_INITIAL_CAPACITY
+  }
+  let mut buffer = FixedArray::make(initial_capacity, b'\x00')
   let mut total = 0
   while total < max_response_size {
+    if total == buffer.length() {
+      let grown_capacity = if buffer.length() <= max_response_size / 2 {
+        buffer.length() * 2
+      } else {
+        max_response_size
+      }
+      let grown = FixedArray::make(grown_capacity, b'\x00')
+      buffer.blit_to(grown, len=total)
+      buffer = grown
+    }
     let read = client.read(
       buffer,
       offset=total,
-      max_len=max_response_size - total,
+      max_len=buffer.length() - total,
     )
     if read == 0 {
       break

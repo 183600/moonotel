@@ -62,6 +62,33 @@ async test "response size limit accepts a body of exactly the limit" {
 }
 
 ///|
+async test "large response bodies are buffered incrementally" {
+  let response_text = "{}" + " ".repeat(131071)
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((_request, body, conn) => {
+        let _ = body.read_all()
+        conn.send_response(200, "OK")
+        conn.write(@utf8.encode(response_text))
+        conn.end_response()
+      })
+    }
+    let config = @otlp.OtlpHttpConfig::new(
+      endpoint="http://127.0.0.1:\{port}",
+      protocol=@otlp.OTLP_HTTP_JSON_PROTOCOL,
+    )
+    let result = @otlp_async.export_spans(
+      config,
+      [test_span_data()],
+      max_response_size=response_text.length(),
+    )
+    assert_true(result.is_success())
+  }
+}
+
+///|
 async fn gzip_response_body(data : Bytes) -> Bytes {
   let reader = @io.MemoryReader() <| w => {
     let encoder = @gzip.Encoder(w)
