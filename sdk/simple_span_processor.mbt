@@ -5,6 +5,9 @@
 pub struct SimpleSpanProcessor {
   exporter : &SpanExporter
   mut shutdown_called : Bool
+  // Guards `force_flush` against reentry from the exporter's hook. The outer
+  // request owns the hook call.
+  mut flushing : Bool
   mut export_failures : UInt64
 }
 
@@ -14,7 +17,7 @@ pub struct SimpleSpanProcessor {
 pub fn SimpleSpanProcessor::new(
   exporter : &SpanExporter,
 ) -> SimpleSpanProcessor {
-  { exporter, shutdown_called: false, export_failures: 0, }
+  { exporter, shutdown_called: false, flushing: false, export_failures: 0, }
 }
 
 // Whether `shutdown` has been called.
@@ -51,9 +54,16 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn on_end(self, data) {
 ///|
 pub impl SpanProcessor for SimpleSpanProcessor with fn force_flush(self) {
   // ForceFlush after shutdown is not allowed; the exporter is already closed.
-  if !self.shutdown_called {
-    self.exporter.force_flush()
+  // A request made while the exporter's hook is running is a no-op so that a
+  // hook that calls back into this processor cannot recurse.
+  if self.shutdown_called || self.flushing {
+    return
   }
+  self.flushing = true
+  defer {
+    self.flushing = false
+  }
+  self.exporter.force_flush()
 }
 
 ///|

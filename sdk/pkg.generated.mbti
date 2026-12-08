@@ -334,6 +334,7 @@ pub fn SamplingResult::with_tracestate(Self, String) -> Self
 pub struct SimpleSpanProcessor {
   exporter : &SpanExporter
   mut shutdown_called : Bool
+  mut flushing : Bool
   mut export_failures : UInt64
 }
 pub fn SimpleSpanProcessor::drain_before_shutdown(Self) -> Unit
