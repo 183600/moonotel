@@ -528,6 +528,7 @@ pub(open) trait ResourceDetector {
 pub(open) trait SpanExporter {
   fn export_spans(Self, Array[SpanData]) -> ExportResult
   fn export_span(Self, SpanData) -> ExportResult = _
+  fn force_flush(Self) -> Unit = _
   fn shutdown(Self) -> Unit
 }
 

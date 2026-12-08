@@ -300,8 +300,12 @@ pub impl SpanProcessor for BatchSpanProcessor with fn force_flush(self) {
   // `force_flush` after shutdown is a no-op: `shutdown` has already drained
   // the queue and closed the exporter, so exporting again would either use a
   // closed exporter or re-enter the shutdown drain.
-  if !self.shutdown_called && self.count > 0 {
-    self.drain_queue(@env.now())
+  if !self.shutdown_called {
+    if self.count > 0 {
+      self.drain_queue(@env.now())
+    }
+    // The queue is empty now, but the exporter may still hold work internally.
+    self.exporter.force_flush()
   }
 }
 

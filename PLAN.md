@@ -356,6 +356,8 @@ SDK 提供 `always_on`、`always_off`、`record_only`、`trace_id_ratio_based`
 
 - `SimpleSpanProcessor` 在 span end 时立即导出，适合示例和测试。
 - `BatchSpanProcessor` 使用有界队列；`on_end` 只入队，导出失败单独计数。
+- 两个内置 processor 的 `force_flush` 都先完成自身排队数据的导出，再调用
+  `SpanExporter::force_flush`；exporter 无内部缓冲时可使用默认空实现。
 - 有效导出批大小不超过队列大小，因此同步 processor 通常在批次满时立即导出。
 - 队列溢出是防御路径：覆盖最旧的 span 并计入 `dropped_spans()`。
 - 同步导出发生在结束 span 的线程或 `tick()` 的调用者上；异步场景由

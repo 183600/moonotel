@@ -50,7 +50,10 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn on_end(self, data) {
 
 ///|
 pub impl SpanProcessor for SimpleSpanProcessor with fn force_flush(self) {
-  let _ = self
+  // ForceFlush after shutdown is not allowed; the exporter is already closed.
+  if !self.shutdown_called {
+    self.exporter.force_flush()
+  }
 }
 
 ///|

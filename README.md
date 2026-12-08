@@ -445,6 +445,11 @@ OpenTelemetry SDK specification.
 - `SimpleSpanProcessor` exports when a span ends.
 - `BatchSpanProcessor` uses a bounded queue and exports in batches.
 
+Both implement `SpanProcessor::force_flush`: they complete their own pending
+exports and then call `SpanExporter::force_flush`, so a custom exporter can
+flush internal buffers. The exporter method has a no-op default for exporters
+that send synchronously and keep no state of their own.
+
 `BatchSpanProcessor` keeps span completion cheap in the common case: `on_end`
 only enqueues, and export failures are counted separately in
 `export_failures()`. The effective export batch size is capped at the queue

@@ -30,12 +30,21 @@ pub(open) trait SpanExporter {
   fn export_spans(Self, Array[SpanData]) -> ExportResult
   // Export a single span. The default wraps it in a one-element batch.
   fn export_span(Self, SpanData) -> ExportResult = _
+  // Request that work already handed to the exporter be finished. Exporters
+  // without internal buffers use the default no-op; the built-in processors
+  // call this after draining their queues.
+  fn force_flush(Self) -> Unit = _
   fn shutdown(Self) -> Unit
 }
 
 ///|
 impl SpanExporter with fn export_span(self, data) {
   self.export_spans([data])
+}
+
+///|
+impl SpanExporter with fn force_flush(self) {
+  let _ = self
 }
 
 // Hook invoked as spans start and end.
