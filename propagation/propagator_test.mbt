@@ -382,6 +382,52 @@ test "default_extract_with_context_ignores_an_invalid_extracted_span" {
   assert_eq(extracted.value("incoming"), Some("1"))
 }
 
+// A propagator that reports a failed parse by zeroing the aliased IDs of an
+// otherwise valid-looking span context while still extracting baggage.
+
+///|
+struct ZeroedSpanPropagator {}
+
+///|
+pub impl @propagation.TextMapPropagator for ZeroedSpanPropagator with fn inject(
+  self,
+  _context,
+  _carrier,
+) {
+  let _ = self
+}
+
+///|
+pub impl @propagation.TextMapPropagator for ZeroedSpanPropagator with fn extract(
+  self,
+  _carrier,
+) {
+  let _ = self
+  let span = propagator_span()
+  let _ = span.trace_id_view().fill(0)
+  let _ = span.span_id_view().fill(0)
+  @context.Context::root().with_span(span).with_value("incoming", "1")
+}
+
+///|
+test "default_extract_with_context_ignores_a_zeroed_extracted_span" {
+  let propagator : &@propagation.TextMapPropagator = ZeroedSpanPropagator::{ }
+  let base = @context.Context::root()
+    .with_span(propagator_span())
+    .with_value("tenant", "base")
+  let extracted = propagator.extract_with_context(
+    base,
+    @propagation.TextMapCarrier::new(),
+  )
+  assert_eq(
+    extracted.span_context().unwrap().trace_id_hex(),
+    "4bf92f359d1e75b7618a2d1f3c4e5a6b",
+  )
+  assert_eq(extracted.span_context().unwrap().span_id_hex(), "00f067aa0ba902b7")
+  assert_eq(extracted.value("tenant"), Some("base"))
+  assert_eq(extracted.value("incoming"), Some("1"))
+}
+
 ///|
 test "composite_extract_with_context_keeps_base_span_for_invalid_traceparent" {
   let composite = @propagation.CompositePropagator::new([

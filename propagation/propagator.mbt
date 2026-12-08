@@ -35,8 +35,12 @@ impl TextMapPropagator with fn extract_with_context(self, context, carrier) {
   match extracted.span_context() {
     Some(sc) =>
       // A custom propagator can represent a failed parse with an invalid
-      // span context; never let that mask the base context's span.
-      if sc.is_valid() {
+      // span context; never let that mask the base context's span. A context
+      // whose aliased IDs were zeroed after construction is invalid in the
+      // same way even though its snapshotted validity flag still reads true.
+      if sc.is_valid() &&
+        !@api.is_zero(sc.trace_id()) &&
+        !@api.is_zero(sc.span_id()) {
         result = result.with_span(sc)
       }
     None => ()
