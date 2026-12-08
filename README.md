@@ -564,11 +564,12 @@ let sampler = @sdk.Sampler::new_result("Annotating", fn(parameters) {
 })
 ```
 
-The result's attributes are added before the attributes passed to span
-creation, so an explicit span attribute wins on a duplicate key. Omitting
-`tracestate` preserves the parent's tracestate; pass an empty string to clear
-it. `parent_based` and `always_record` forward annotations from their delegates.
-`Sampler::new` remains the decision-only constructor.
+The result's attributes supplement the attributes passed to span creation:
+explicit span attributes are recorded first, win on a duplicate key, and are
+never displaced by sampler annotations when the span attribute count limit is
+reached. Omitting `tracestate` preserves the parent's tracestate; pass an empty
+string to clear it. `parent_based` and `always_record` forward annotations from
+their delegates. `Sampler::new` remains the decision-only constructor.
 
 ### Inspect spans in tests
 

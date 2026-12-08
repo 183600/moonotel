@@ -655,6 +655,25 @@ pub fn SpanSdk::set_attributes(
   }
 }
 
+// Set attributes that are not already present on the span. Used for sampler
+// annotations: explicit span attributes are recorded first, so annotations
+// never consume the span attribute count limit ahead of them.
+
+///|
+fn SpanSdk::set_attributes_if_absent(
+  self : SpanSdk,
+  attributes : Map[String, AttributeValue],
+) -> Unit {
+  if self.is_recording() {
+    for key, value in attributes {
+      if key == "" || self.mutable_attributes().contains(key) {
+        continue
+      }
+      self.set_attribute_limited(key, value)
+    }
+  }
+}
+
 // Set a string attribute. Equivalent to `set_attribute(key, StringValue(...))`
 // and subject to the same count and value length limits.
 

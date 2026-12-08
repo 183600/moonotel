@@ -35,11 +35,12 @@ pub fn sampling_decision_drop() -> SamplingDecision {
 }
 
 // A sampling decision together with annotations the sampler wants to attach to
-// the new span. `attributes` are added before the attributes passed to span
-// creation, so the caller's attributes win on a duplicate key. A `None`
-// `tracestate` preserves the parent's tracestate; `Some(value)` replaces it,
-// and `Some("")` clears it. This matches the OpenTelemetry sampling result,
-// where built-in samplers normally return the tracestate they received.
+// the new span. Explicit attributes passed to span creation are recorded first,
+// so they win on a duplicate key and are never displaced by annotations when
+// the span attribute count limit is reached. A `None` `tracestate` preserves
+// the parent's tracestate; `Some(value)` replaces it, and `Some("")` clears it.
+// This matches the OpenTelemetry sampling result, where built-in samplers
+// normally return the tracestate they received.
 
 ///|
 pub(all) struct SamplingResult {
@@ -67,9 +68,10 @@ pub fn sampling_result(
   }
 }
 
-// Return a copy of this result with the given attributes. The attributes are
-// added before the attributes passed to span creation, so the caller's
-// attributes win on a duplicate key.
+// Return a copy of this result with the given attributes. Explicit attributes
+// passed to span creation are recorded first, so they win on a duplicate key
+// and are never displaced by annotations when the span attribute count limit is
+// reached.
 
 ///|
 pub fn SamplingResult::with_attributes(

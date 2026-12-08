@@ -152,3 +152,26 @@ test "always_record_preserves_annotations_when_converting_drop" {
   )
   assert_eq(span.context().tracestate(), "recorded=yes")
 }
+
+///|
+test "sampler_attributes_do_not_displace_explicit_attributes_under_limit" {
+  let sampler_attributes : Map[String, @sdk.AttributeValue] = Map([
+    ("sampling.reason", @sdk.StringValue("rule")),
+  ])
+  let provider = @sdk.TracerProviderSdk::new(service_name="sampler-result")
+    .with_sampler(result_sampler(sampler_attributes, None))
+    .with_span_limits(@sdk.SpanLimits::new(attribute_count_limit=1))
+  let explicit : Map[String, @sdk.AttributeValue] = Map([
+    ("http.request.method", @sdk.StringValue("GET")),
+  ])
+  let span = provider
+    .get_tracer("sampler-result")
+    .start_span("op", attributes=explicit)
+  assert_eq(
+    span.attributes().get("http.request.method"),
+    Some(@sdk.StringValue("GET")),
+  )
+  assert_eq(span.attributes().get("sampling.reason"), None)
+  assert_eq(span.attributes().length(), 1)
+  assert_eq(span.dropped_attributes_count(), 1)
+}

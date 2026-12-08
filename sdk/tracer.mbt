@@ -237,14 +237,16 @@ pub fn Tracer::start_span(
     decision.is_recorded,
     span_links,
   )
-  // Sampling annotations supplement the attributes passed to span creation;
-  // an explicit span attribute wins when both use the same key.
-  if sampling_result.attributes.length() > 0 {
-    span.set_attributes(sampling_result.attributes)
-  }
+  // Explicit span attributes are recorded first; sampling annotations only
+  // fill keys that are still absent. An explicit attribute therefore wins on
+  // a duplicate key and is never displaced by annotations when the span
+  // attribute count limit is reached.
   match attributes {
     Some(attrs) => span.set_attributes(attrs)
     None => ()
+  }
+  if sampling_result.attributes.length() > 0 {
+    span.set_attributes_if_absent(sampling_result.attributes)
   }
   if span.recording {
     let seen : Array[&SpanProcessor] = []
