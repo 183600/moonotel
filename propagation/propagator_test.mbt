@@ -341,6 +341,47 @@ test "default_extract_with_context_preserves_existing_values" {
   assert_eq(extracted.value("tenant"), Some("base"))
 }
 
+// A propagator that reports a failed trace-context parse with an invalid span
+// context while still extracting baggage.
+
+///|
+struct InvalidSpanPropagator {}
+
+///|
+pub impl @propagation.TextMapPropagator for InvalidSpanPropagator with fn inject(
+  self,
+  _context,
+  _carrier,
+) {
+  let _ = self
+}
+
+///|
+pub impl @propagation.TextMapPropagator for InvalidSpanPropagator with fn extract(
+  self,
+  _carrier,
+) {
+  let _ = self
+  @context.Context::root()
+  .with_span(@api.invalid_span_context())
+  .with_value("incoming", "1")
+}
+
+///|
+test "default_extract_with_context_ignores_an_invalid_extracted_span" {
+  let propagator : &@propagation.TextMapPropagator = InvalidSpanPropagator::{ }
+  let base = @context.Context::root()
+    .with_span(propagator_span())
+    .with_value("tenant", "base")
+  let extracted = propagator.extract_with_context(
+    base,
+    @propagation.TextMapCarrier::new(),
+  )
+  assert_eq(extracted.span_context().unwrap().span_id_hex(), "00f067aa0ba902b7")
+  assert_eq(extracted.value("tenant"), Some("base"))
+  assert_eq(extracted.value("incoming"), Some("1"))
+}
+
 ///|
 test "composite_extract_with_context_keeps_base_span_for_invalid_traceparent" {
   let composite = @propagation.CompositePropagator::new([

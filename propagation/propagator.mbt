@@ -33,7 +33,12 @@ impl TextMapPropagator with fn extract_with_context(self, context, carrier) {
   let extracted = self.extract(carrier)
   let mut result = context.with_baggage_from(extracted)
   match extracted.span_context() {
-    Some(sc) => result = result.with_span(sc)
+    Some(sc) =>
+      // A custom propagator can represent a failed parse with an invalid
+      // span context; never let that mask the base context's span.
+      if sc.is_valid() {
+        result = result.with_span(sc)
+      }
     None => ()
   }
   result
