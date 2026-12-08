@@ -169,3 +169,31 @@ test "inject_drops_a_malformed_context_tracestate_over_512" {
     Some("00-4bf92f359d1e75b7618a2d1f3c4e5a6b-00f067aa0ba902b7-01"),
   )
 }
+
+///|
+test "inject_drops_a_valid_tracestate_that_loses_every_member" {
+  // One well-formed member over the 512-character limit: a 256-character key,
+  // `=`, and a 256-character value. The member is also longer than 128
+  // characters, so truncation drops it and leaves an empty (but valid)
+  // tracestate. A stale header must not survive next to the new traceparent.
+  let header = length_limit_entry(length_limit_repeated('a', 256), 256)
+  assert_eq(header.length(), @propagation.TRACESTATE_MAX_LENGTH + 1)
+  let state = @propagation.Tracestate::parse(header).unwrap()
+  assert_eq(state.length(), 0)
+  assert_eq(state.to_header(), "")
+  assert_eq(@propagation.parse_tracestate(header), Some(""))
+  let sc = @api.span_context(
+    @api.bytes_from_hex("4bf92f359d1e75b7618a2d1f3c4e5a6b").unwrap(),
+    @api.bytes_from_hex("00f067aa0ba902b7").unwrap(),
+    1,
+    tracestate=header,
+  )
+  let carrier = @propagation.TextMapCarrier::new()
+  carrier.set("tracestate", "stale=1")
+  @propagation.inject(sc, carrier)
+  assert_eq(carrier.get("tracestate"), None)
+  assert_eq(
+    carrier.get("traceparent"),
+    Some("00-4bf92f359d1e75b7618a2d1f3c4e5a6b-00f067aa0ba902b7-01"),
+  )
+}
