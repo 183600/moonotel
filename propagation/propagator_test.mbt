@@ -458,7 +458,8 @@ pub impl @propagation.TextMapPropagator for OutOfRangeSpanPropagator with fn ext
 
 ///|
 test "default_extract_with_context_ignores_an_out_of_range_extracted_span" {
-  let propagator : &@propagation.TextMapPropagator = OutOfRangeSpanPropagator::{ }
+  let propagator : &@propagation.TextMapPropagator = OutOfRangeSpanPropagator::{
+  }
   let base = @context.Context::root()
     .with_span(propagator_span())
     .with_value("tenant", "base")
