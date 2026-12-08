@@ -38,9 +38,12 @@ impl TextMapPropagator with fn extract_with_context(self, context, carrier) {
       // span context; never let that mask the base context's span. A context
       // whose aliased IDs were zeroed after construction is invalid in the
       // same way even though its snapshotted validity flag still reads true.
+      // Revalidate the serialized bytes, not the raw elements: the serializer
+      // keeps only the low nibble of an out-of-range value, so nonzero raw
+      // elements can still serialize to an all-zero ID.
       if sc.is_valid() &&
-        !@api.is_zero(sc.trace_id()) &&
-        !@api.is_zero(sc.span_id()) {
+        has_nonzero_serialized_byte(sc.trace_id_view(), 16) &&
+        has_nonzero_serialized_byte(sc.span_id_view(), 8) {
         result = result.with_span(sc)
       }
     None => ()
