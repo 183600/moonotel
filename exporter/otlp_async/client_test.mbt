@@ -139,7 +139,7 @@ async test "post_trace_request retries retryable statuses" {
 }
 
 ///|
-async test "post_trace_request does not retry a 408 Request Timeout" {
+async test "post_trace_request retries a 408 Request Timeout" {
   @async.with_task_group() <| group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
     let port = server.addr.port()
@@ -147,7 +147,11 @@ async test "post_trace_request does not retry a 408 Request Timeout" {
     group.spawn_bg(no_wait=true) <| () => {
       server.run_forever() <| ((_request, _body, conn) => {
         requests.val = requests.val + 1
-        conn.send_response(408, "Request Timeout")
+        if requests.val < 3 {
+          conn.send_response(408, "Request Timeout")
+        } else {
+          conn.send_response(200, "OK")
+        }
       })
     }
     let config = @otlp.OtlpHttpConfig::new(
@@ -155,8 +159,8 @@ async test "post_trace_request does not retry a 408 Request Timeout" {
       max_retries=3,
     )
     let result = @otlp_async.export_spans(config, [test_span_data()])
-    assert_false(result.is_success())
-    assert_eq(requests.val, 1)
+    assert_true(result.is_success())
+    assert_eq(requests.val, 3)
   }
 }
 

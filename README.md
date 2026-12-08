@@ -863,9 +863,9 @@ than as a success. A `partial_success` that only carries a warning (zero
 rejected spans plus a message) is a successful export, as required by the OTLP
 specification.
 
-The retryable statuses are exactly the OTLP transient set: 429/502/503/504.
-All other 4xx/5xx responses are permanent, including 408. Transport failures
-and retryable statuses are retried up to `max_retries`.
+The retryable statuses are exactly the OTLP transient set: 408/429/502/503/504.
+All other 4xx/5xx responses are permanent. Transport failures and retryable
+statuses are retried up to `max_retries`.
 
 The async exporter honors a `Retry-After` header (delta-seconds or an HTTP-date,
 including the obsolete RFC 850 and asctime forms that RFC 9110 requires

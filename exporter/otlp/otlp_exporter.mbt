@@ -64,7 +64,7 @@ pub fn default_user_agent() -> String {
 }
 
 // Number of retries used when `max_retries` is not set explicitly. OTLP
-// requires transient errors (429/502/503/504 and transport failures) to be
+// requires transient errors (408/429/502/503/504 and transport failures) to be
 // retried, so retries are enabled by default.
 
 ///|
@@ -1019,9 +1019,9 @@ pub fn OtlpHttpConfig::traces_url(self : OtlpHttpConfig) -> String {
 ///|
 fn is_retryable_status(status_code : Int32) -> Bool {
   match status_code {
-    // OTLP/HTTP defines exactly 429, 502, 503 and 504 as retryable and
-    // requires every other 4xx/5xx response to be treated as permanent.
-    429 | 502 | 503 | 504 => true
+    // OTLP/HTTP defines 408, 429, 502, 503 and 504 as retryable and requires
+    // every other 4xx/5xx response to be treated as permanent.
+    408 | 429 | 502 | 503 | 504 => true
     // The synchronous transport has no error channel, so a non-positive
     // status reports that the request could not reach the server.
     _ => status_code <= 0
