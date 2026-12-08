@@ -26,6 +26,9 @@ pub struct BatchSpanProcessor {
   mut shutdown_called : Bool
   // Guards the drain sequence against a reentrant `shutdown` from an exporter.
   mut draining : Bool
+  // Guards `force_flush` against reentry from an exporter. The outer request
+  // owns the queue and the exporter's force-flush hook.
+  mut flushing : Bool
   mut dropped_spans : UInt64
   mut export_failures : UInt64
   // Set by provider shutdowns that arrived while this processor was already
@@ -60,6 +63,7 @@ pub fn BatchSpanProcessor::new(
     last_flush_time_millis: @env.now(),
     shutdown_called: false,
     draining: false,
+    flushing: false,
     dropped_spans: 0,
     export_failures: 0,
     shutdown_completions: [],
@@ -299,11 +303,22 @@ pub impl SpanProcessor for BatchSpanProcessor with fn on_end(self, data) {
 pub impl SpanProcessor for BatchSpanProcessor with fn force_flush(self) {
   // `force_flush` after shutdown is a no-op: `shutdown` has already drained
   // the queue and closed the exporter, so exporting again would either use a
-  // closed exporter or re-enter the shutdown drain.
+  // closed exporter or re-enter the shutdown drain. A request made while
+  // another drain or flush owns the queue is also a no-op: the outer request
+  // completes the queue and the exporter's force-flush hook exactly once.
+  if self.shutdown_called || self.draining || self.flushing {
+    return
+  }
+  self.flushing = true
+  defer {
+    self.flushing = false
+  }
+  if self.count > 0 {
+    self.drain_queue(@env.now())
+  }
+  // The exporter may have been shut down by a callback from `export_spans`.
+  // Do not call force_flush on a closed exporter.
   if !self.shutdown_called {
-    if self.count > 0 {
-      self.drain_queue(@env.now())
-    }
     // The queue is empty now, but the exporter may still hold work internally.
     self.exporter.force_flush()
   }
