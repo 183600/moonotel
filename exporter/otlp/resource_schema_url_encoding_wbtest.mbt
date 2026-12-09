@@ -197,3 +197,49 @@ test "json with only a resource schema url is well formed" {
   assert_eq(scopes.length(), 1)
   assert_false(resource_schema_json_has(scopes[0], "schemaUrl"))
 }
+
+///|
+test "json with grouped resource and scope schema urls is well formed" {
+  let spans = [
+    resource_schema_url_span(
+      "a", "https://example.com/resource-a", "https://example.com/scope-a",
+    ),
+    resource_schema_url_span(
+      "b", "https://example.com/resource-b", "https://example.com/scope-b",
+    ),
+  ]
+  let text = @utf8.decode_lossy(encode_trace_request_json(spans))
+  let root = @json.parse(text) catch {
+    err => abort("encoder produced invalid JSON: " + err.to_string())
+  }
+  let groups = resource_schema_json_array(root, "resourceSpans")
+  assert_eq(groups.length(), 2)
+  assert_eq(
+    resource_schema_json_string(
+      resource_schema_json_member(groups[0], "schemaUrl"),
+    ),
+    "https://example.com/resource-a",
+  )
+  assert_eq(
+    resource_schema_json_string(
+      resource_schema_json_member(groups[1], "schemaUrl"),
+    ),
+    "https://example.com/resource-b",
+  )
+  let scopes_a = resource_schema_json_array(groups[0], "scopeSpans")
+  let scopes_b = resource_schema_json_array(groups[1], "scopeSpans")
+  assert_eq(scopes_a.length(), 1)
+  assert_eq(scopes_b.length(), 1)
+  assert_eq(
+    resource_schema_json_string(
+      resource_schema_json_member(scopes_a[0], "schemaUrl"),
+    ),
+    "https://example.com/scope-a",
+  )
+  assert_eq(
+    resource_schema_json_string(
+      resource_schema_json_member(scopes_b[0], "schemaUrl"),
+    ),
+    "https://example.com/scope-b",
+  )
+}
