@@ -109,3 +109,91 @@ test "encoders_omit_an_empty_resource_schema_url" {
   let protobuf = encode_trace_request(spans)
   assert_true(protobuf.length() > 0)
 }
+
+///|
+fn resource_schema_json_string(value : Json) -> String {
+  match value {
+    String(text) => text
+    _ => abort("expected a JSON string")
+  }
+}
+
+///|
+fn resource_schema_json_member(value : Json, key : String) -> Json {
+  match value {
+    Object(object) =>
+      match object.get(key) {
+        Some(entry) => entry
+        None => abort("missing JSON member: " + key)
+      }
+    _ => abort("expected a JSON object")
+  }
+}
+
+///|
+fn resource_schema_json_array(value : Json, key : String) -> Array[Json] {
+  match resource_schema_json_member(value, key) {
+    Array(items) => items
+    _ => abort("expected a JSON array member: " + key)
+  }
+}
+
+///|
+fn resource_schema_json_has(value : Json, key : String) -> Bool {
+  match value {
+    Object(object) => object.get(key) is Some(_)
+    _ => false
+  }
+}
+
+///|
+test "json with resource and scope schema urls is well formed" {
+  let spans = [
+    resource_schema_url_span(
+      "op", "https://example.com/resource-schema", "https://example.com/scope-schema",
+    ),
+  ]
+  let text = @utf8.decode_lossy(encode_trace_request_json(spans))
+  let root = @json.parse(text) catch {
+    err => abort("encoder produced invalid JSON: " + err.to_string())
+  }
+  let groups = resource_schema_json_array(root, "resourceSpans")
+  assert_eq(groups.length(), 1)
+  assert_eq(
+    resource_schema_json_string(
+      resource_schema_json_member(groups[0], "schemaUrl"),
+    ),
+    "https://example.com/resource-schema",
+  )
+  let scopes = resource_schema_json_array(groups[0], "scopeSpans")
+  assert_eq(scopes.length(), 1)
+  assert_eq(
+    resource_schema_json_string(
+      resource_schema_json_member(scopes[0], "schemaUrl"),
+    ),
+    "https://example.com/scope-schema",
+  )
+}
+
+///|
+test "json with only a resource schema url is well formed" {
+  let spans = [
+    resource_schema_url_span("one", "https://example.com/resource-schema", ""),
+    resource_schema_url_span("two", "https://example.com/resource-schema", ""),
+  ]
+  let text = @utf8.decode_lossy(encode_trace_request_json(spans))
+  let root = @json.parse(text) catch {
+    err => abort("encoder produced invalid JSON: " + err.to_string())
+  }
+  let groups = resource_schema_json_array(root, "resourceSpans")
+  assert_eq(groups.length(), 1)
+  assert_eq(
+    resource_schema_json_string(
+      resource_schema_json_member(groups[0], "schemaUrl"),
+    ),
+    "https://example.com/resource-schema",
+  )
+  let scopes = resource_schema_json_array(groups[0], "scopeSpans")
+  assert_eq(scopes.length(), 1)
+  assert_false(resource_schema_json_has(scopes[0], "schemaUrl"))
+}

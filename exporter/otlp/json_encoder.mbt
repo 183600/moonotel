@@ -852,11 +852,12 @@ pub fn encode_trace_request_json(spans : Array[@sdk.SpanData]) -> Bytes {
       json_write_escaped(sb, first.scope_schema_url)
     }
     sb.write_char('}')
+    sb.write_char(']')
     if first.resource.schema_url() != "" {
       sb.write_bytes(b",\"schemaUrl\":")
       json_write_escaped(sb, first.resource.schema_url())
     }
-    sb.write_bytes(b"]}]}")
+    sb.write_bytes(b"}]}")
     return sb.to_bytes()
   }
   let groups = group_spans(spans)

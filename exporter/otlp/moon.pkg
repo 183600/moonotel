@@ -9,4 +9,8 @@ import {
   "moonbitlang/core/json",
 } for "test"
 
+import {
+  "moonbitlang/core/json",
+} for "wbtest"
+
 pkgtype(kind: "library")
