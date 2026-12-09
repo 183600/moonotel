@@ -192,3 +192,23 @@ test "extract_context_with_prefers_a_valid_carrier_traceparent" {
     "11111111111111111111111111111111",
   )
 }
+
+///|
+test "extract_context_with_keeps_existing_baggage_for_an_empty_baggage_header" {
+  let base = @context.Context::root().with_value("kept", "1")
+  let carrier = @propagation.TextMapCarrier::from_entries([("baggage", "")])
+  let extracted = @propagation.extract_context_with(base, carrier)
+  assert_eq(extracted.value("kept"), Some("1"))
+  assert_eq(extracted.baggage_entries().length(), 1)
+}
+
+///|
+test "extract_context_with_keeps_existing_baggage_for_an_invalid_baggage_header" {
+  let base = @context.Context::root().with_value("kept", "1")
+  let carrier = @propagation.TextMapCarrier::from_entries([
+    ("baggage", "not a valid member"),
+  ])
+  let extracted = @propagation.extract_context_with(base, carrier)
+  assert_eq(extracted.value("kept"), Some("1"))
+  assert_eq(extracted.baggage_entries().length(), 1)
+}
