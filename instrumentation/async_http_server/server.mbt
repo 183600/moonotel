@@ -2114,6 +2114,13 @@ pub async fn ServerCall::respond(
   match self.span {
     Some(span) =>
       @http_header_capture.HeaderCapture::from_env(
+        @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
+      ).record_request(self.request.headers, span)
+    None => ()
+  }
+  match self.span {
+    Some(span) =>
+      @http_header_capture.HeaderCapture::from_env(
         @http_header_capture.ENV_SERVER_RESPONSE_HEADERS,
       ).record_response(
         wire_response_headers(
@@ -2282,16 +2289,6 @@ async fn serve_call(
     responded: false,
     connection_closed: false,
   }
-  match span {
-    Some(server_span) =>
-      // Host attributes are already part of the span-creation map (so a
-      // sampler can inspect them). Re-applying them would count them as
-      // dropped a second time when the attribute count limit discarded them.
-      @http_header_capture.HeaderCapture::from_env(
-        @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
-      ).record_request(request.headers, server_span)
-    None => ()
-  }
   // Install the extracted request context for the handler even when tracing
   // is disabled: the incoming parent span and baggage remain visible, and the
   // server task's own ambient context cannot leak into the request.
@@ -2302,7 +2299,18 @@ async fn serve_call(
     },
   )
   defer @context.detach(attached)
-  defer end_span(span)
+  defer {
+    if !call.responded {
+      match span {
+        Some(server_span) =>
+          @http_header_capture.HeaderCapture::from_env(
+            @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
+          ).record_request(request.headers, server_span)
+        None => ()
+      }
+    }
+    end_span(span)
+  }
   let outcome = Ok(handler(call)) catch { error => Err(error) }
   // A handler that asked to close the connection without responding leaves
   // no response to wait for: close the socket now. (When it did respond,

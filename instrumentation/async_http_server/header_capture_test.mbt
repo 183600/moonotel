@@ -169,18 +169,22 @@ async test "server header capture follows the configured environment" {
     data.attributes.get("http.response.header.content-length"),
     Some(@sdk.StringArrayValue(["2"])),
   )
-  // A captured response header must not consume the attribute slot reserved
-  // for the required response status. The server request starts with thirteen
-  // attributes; limit fourteen leaves one for the status.
-  @env.unset_env_var(@http_header_capture.ENV_SERVER_REQUEST_HEADERS)
+  // A captured request or response header must not consume the attribute slot
+  // reserved for the required response status. The server request starts with
+  // thirteen attributes; limit fourteen leaves one for the status.
+  @env.set_env_var(@http_header_capture.ENV_SERVER_REQUEST_HEADERS, "X-Custom")
   @env.set_env_var(@http_header_capture.ENV_SERVER_RESPONSE_HEADERS, "X-Reply")
   let (tracer, exporter) = header_capture_tracer(attribute_count_limit=14)
-  let data = captured_server_span(tracer, exporter, {}, {
-    "X-Reply": "captured",
-  })
+  let data = captured_server_span(
+    tracer,
+    exporter,
+    { "X-Custom": "request-value" },
+    { "X-Reply": "captured" },
+  )
   assert_eq(
     data.attributes.get(@sdk.HTTP_RESPONSE_STATUS_CODE),
     Some(@sdk.IntValue(200)),
   )
+  assert_eq(data.attributes.get("http.request.header.x-custom"), None)
   assert_eq(data.attributes.get("http.response.header.x-reply"), None)
 }
