@@ -61,3 +61,48 @@ test "json_flags_encode_parent_remote_state" {
     1.0,
   )
 }
+
+///|
+fn parent_remote_flags_of_span(span : @sdk.SpanData) -> Int32 {
+  fixed32_value(first_of(link_test_span_fields(span), 16).unwrap())
+}
+
+///|
+fn parent_remote_json_flags_of_span(span : @sdk.SpanData) -> Double {
+  let root = encode_json([span])
+  let json_span = json_span_of(
+    json_array_value(json_member(root, "resourceSpans"))[0],
+    0,
+  )
+  json_number_value(json_member(json_span, "flags"))
+}
+
+///|
+test "tracer_encodes_parent_state_and_random_trace_flag" {
+  let exporter = @sdk.InMemorySpanExporter::new()
+  let provider = @sdk.TracerProviderSdk::new(service_name="flags")
+    .with_id_generator(@sdk.IdGenerator::random())
+    .with_span_processor(@sdk.SimpleSpanProcessor::new(exporter))
+    .with_sampler(@sdk.Sampler::always_on())
+  let tracer = provider.get_tracer("flags")
+  let root = tracer.start_root_span("root")
+  let local_child = tracer.start_span("local", parent=root.context())
+  let remote_parent = @api.span_context(
+    Array::make(16, 0x7),
+    Array::make(8, 0x8),
+    @api.TRACE_FLAGS_SAMPLED | @api.TRACE_FLAGS_RANDOM,
+    is_remote=true,
+  )
+  let remote = tracer.start_span("remote", parent=remote_parent)
+  remote.end()
+  local_child.end()
+  root.end()
+  let spans = exporter.exported_spans()
+  assert_eq(spans.length(), 3)
+  assert_eq(parent_remote_flags_of_span(spans[0]), 0x303)
+  assert_eq(parent_remote_json_flags_of_span(spans[0]), 771.0)
+  assert_eq(parent_remote_flags_of_span(spans[1]), 0x103)
+  assert_eq(parent_remote_json_flags_of_span(spans[1]), 259.0)
+  assert_eq(parent_remote_flags_of_span(spans[2]), 0x103)
+  assert_eq(parent_remote_json_flags_of_span(spans[2]), 259.0)
+}
