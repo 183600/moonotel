@@ -51,7 +51,24 @@ test "json_decode_rejects_quoted_fractional_or_malformed_forms" {
   for
     number in [
       "\"1e-2\"", "\"1.5\"", "\"+1\"", "\"9223372036854775808\"", "\"1e999999999\"",
-      "\"not-a-number\"",
+      "\"not-a-number\"", "\" 1\"", "\"1 \"", "\"3x3\"",
+    ] {
+    assert_eq(
+      decode_string_number_body(
+        "{\"partialSuccess\":{\"rejectedSpans\":" + number + "}}",
+      ),
+      @sdk.ExportFailure("malformed OTLP response body"),
+    )
+  }
+}
+
+///|
+test "json_decode_rejects_quoted_fractional_values_with_cancelling_exponents" {
+  // The exponent cancels every integer digit, but the remaining fractional
+  // digits are not all zero, so the value is not an integer and must fail.
+  for
+    number in [
+      "\"1.0e-1\"", "\"0.1e0\"", "\"10e-2\"", "\"100e-3\"", "\"100.0e-3\"",
     ] {
     assert_eq(
       decode_string_number_body(

@@ -153,6 +153,22 @@ test "json_decode_rejects_plus_sign_and_leading_zero_numbers" {
 }
 
 ///|
+test "json_decode_rejects_fractional_bare_numbers" {
+  // A bare number must still be an integer after exponent cancellation.
+  for
+    number in [
+      "0.5", "1.5", "1e-2", "10e-2", "100e-3", "1.0e-1", "0.1e0", "100.0e-3",
+    ] {
+    assert_eq(
+      decode_json_body(
+        "{\"partialSuccess\":{\"rejectedSpans\":" + number + "}}",
+      ),
+      @sdk.ExportFailure("malformed OTLP response body"),
+    )
+  }
+}
+
+///|
 test "json_decode_rejects_non_integer_with_huge_negative_exponent" {
   let sb = StringBuilder()
   sb.write_char('1')
