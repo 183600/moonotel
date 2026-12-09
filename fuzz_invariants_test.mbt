@@ -285,3 +285,84 @@ test "fuzz_traceparent_parser_accepts_arbitrary_input" {
     i = i + 1
   }
 }
+
+///|
+fn random_tracestate_key(rng : FuzzRng) -> String {
+  let first_chars = "abcdefghijklmnopqrstuvwxyz0123456789"
+  let tail_chars = "abcdefghijklmnopqrstuvwxyz0123456789_-*/@"
+  let count = 1 + rng.below(300)
+  let sb = StringBuilder(capacity=count)
+  sb.write_char(
+    first_chars.unsafe_get(rng.below(first_chars.length())).unsafe_to_char(),
+  )
+  let mut i = 1
+  while i < count {
+    sb.write_char(
+      tail_chars.unsafe_get(rng.below(tail_chars.length())).unsafe_to_char(),
+    )
+    i = i + 1
+  }
+  sb.to_string()
+}
+
+///|
+fn random_tracestate_value(rng : FuzzRng) -> String {
+  let count = 1 + rng.below(300)
+  let sb = StringBuilder(capacity=count)
+  let mut i = 0
+  while i < count {
+    let code = 0x21 + rng.below(0x7E - 0x21 + 1)
+    let c = if code == 0x2C {
+      '.'
+    } else if code == 0x3D {
+      '~'
+    } else {
+      code.unsafe_to_char()
+    }
+    sb.write_char(c)
+    i = i + 1
+  }
+  sb.to_string()
+}
+
+///|
+test "fuzz_tracestate_mutations_keep_the_header_valid" {
+  let rng = FuzzRng::new(0x7157_A7E5_0000_0001L)
+  let mut round = 0
+  while round < 400 {
+    let mut state = @propagation.Tracestate::empty()
+    let mut step = 0
+    while step < 30 {
+      let entries = state.entries()
+      let key = if entries.length() > 0 && rng.below(2) == 0 {
+        entries[rng.below(entries.length())].0
+      } else {
+        random_tracestate_key(rng)
+      }
+      let value = random_tracestate_value(rng)
+      let original = state
+      let before = original.entries()
+      let operation = rng.below(3)
+      state = if operation == 0 {
+        state.add(key, value)
+      } else if operation == 1 {
+        state.update(key, value)
+      } else {
+        state.remove(key)
+      }
+      assert_eq(original.entries(), before)
+      assert_true(state.length() <= @propagation.TRACESTATE_MAX_MEMBERS)
+      let header = state.to_header()
+      assert_true(header.length() <= @propagation.TRACESTATE_MAX_LENGTH)
+      match @propagation.Tracestate::parse(header) {
+        Some(parsed) => {
+          assert_eq(parsed.length(), state.length())
+          assert_eq(parsed.entries(), state.entries())
+        }
+        None => abort("mutated tracestate did not round-trip")
+      }
+      step = step + 1
+    }
+    round = round + 1
+  }
+}
