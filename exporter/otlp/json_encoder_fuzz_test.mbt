@@ -158,6 +158,15 @@ fn jf_random_attributes(
 }
 
 ///|
+fn jf_schema_url(rng : JfRng) -> String {
+  match rng.below(3) {
+    0 => ""
+    1 => "https://example.com/schema-a"
+    _ => "https://example.com/schema-b?x=1"
+  }
+}
+
+///|
 fn jf_random_span(rng : JfRng) -> @sdk.SpanData {
   let trace_id = jf_random_bytes(rng, 16)
   let span_id = jf_random_bytes(rng, 8)
@@ -229,10 +238,13 @@ fn jf_random_span(rng : JfRng) -> @sdk.SpanData {
     dropped_links_count: rng.below(3),
     status,
     status_description: jf_random_text(rng, 3),
-    resource: @sdk.ResourceAttributes::new(resource),
+    resource: @sdk.ResourceAttributes::new(
+      resource,
+      schema_url=jf_schema_url(rng),
+    ),
     scope_name: jf_random_text(rng, 3),
     scope_version: jf_random_text(rng, 2),
-    scope_schema_url: "",
+    scope_schema_url: jf_schema_url(rng),
     scope_attributes: Map([], capacity=1),
   }
 }
@@ -270,6 +282,15 @@ fn jf_string(value : Json) -> String {
   match value {
     String(text) => text
     _ => abort("expected a JSON string")
+  }
+}
+
+///|
+fn jf_optional_string_member(value : Json, key : String) -> String {
+  if jf_has_member(value, key) {
+    jf_string(jf_member(value, key))
+  } else {
+    ""
   }
 }
 
@@ -550,6 +571,54 @@ test "fuzz_json_encoder_groups_spans_by_resource" {
       }
     }
     assert_true(found)
+    i = i + 1
+  }
+}
+
+///|
+test "fuzz_json_encoder_preserves_schema_urls_for_each_span" {
+  let rng = JfRng::new(0x5C4E_AA5E_5EED_0003L)
+  let mut i = 0
+  while i < 100 {
+    let count = 1 + rng.below(5)
+    let spans : Array[@sdk.SpanData] = []
+    let mut k = 0
+    while k < count {
+      let span : @sdk.SpanData = {
+        ..jf_random_span(rng),
+        name: "span-" + k.to_string(),
+      }
+      spans.push(span)
+      k = k + 1
+    }
+    let document = jf_encode(spans)
+    let seen : Array[Bool] = Array::make(count, false)
+    let groups = jf_array(jf_member(document, "resourceSpans"))
+    for group in groups {
+      let resource_schema = jf_optional_string_member(group, "schemaUrl")
+      let scopes = jf_array(jf_member(group, "scopeSpans"))
+      for scope in scopes {
+        let scope_schema = jf_optional_string_member(scope, "schemaUrl")
+        let json_spans = jf_array(jf_member(scope, "spans"))
+        for json_span in json_spans {
+          let name = jf_string(jf_member(json_span, "name"))
+          let mut found = -1
+          for at, data in spans {
+            if data.name == name {
+              found = at
+            }
+          }
+          assert_true(found >= 0)
+          assert_false(seen[found])
+          seen[found] = true
+          assert_eq(resource_schema, spans[found].resource.schema_url())
+          assert_eq(scope_schema, spans[found].scope_schema_url)
+        }
+      }
+    }
+    for present in seen {
+      assert_true(present)
+    }
     i = i + 1
   }
 }
