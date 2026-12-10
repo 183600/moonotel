@@ -332,7 +332,8 @@ fn has_valid_utf16(value : String) -> Bool {
 
 // Whether `value` can be sent as an HTTP field value. HTTP forbids CR, LF and
 // NUL because they delimit fields, and every other control character except
-// HTAB is not a field-vchar. Non-ASCII text is allowed (obs-text).
+// HTAB is rejected, including Unicode C1 controls. Printable non-ASCII text is
+// allowed (obs-text).
 
 ///|
 pub fn is_valid_http_header_value(value : String) -> Bool {
@@ -343,7 +344,7 @@ pub fn is_valid_http_header_value(value : String) -> Bool {
     if code == 0x00 || code == 0x0A || code == 0x0D || code == 0x7F {
       return false
     }
-    if code < 0x20 && code != 0x09 {
+    if (code < 0x20 && code != 0x09) || (code >= 0x80 && code <= 0x9F) {
       return false
     }
     i = i + 1
