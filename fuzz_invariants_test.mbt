@@ -366,3 +366,88 @@ test "fuzz_tracestate_mutations_keep_the_header_valid" {
     round = round + 1
   }
 }
+
+///|
+fn random_baggage_entries(
+  rng : FuzzRng,
+  count : Int32,
+  max_value_fragments : Int32,
+) -> Array[@propagation.BaggageEntry] {
+  let entries : Array[@propagation.BaggageEntry] = []
+  let mut i = 0
+  while i < count {
+    let properties : Array[(String, String)] = []
+    let property_count = rng.below(3)
+    let mut j = 0
+    while j < property_count {
+      properties.push((random_token(rng), random_text(rng, 4)))
+      j = j + 1
+    }
+    entries.push(
+      @propagation.BaggageEntry::new(
+        random_token(rng),
+        random_text(rng, max_value_fragments),
+        properties~,
+      ),
+    )
+    i = i + 1
+  }
+  entries
+}
+
+// Formatting a list of valid members must respect both W3C limits, and the
+// members that fit must parse back to exactly the same prefix. Truncation is
+// whole-member: a member that would exceed the byte budget and every following
+// member are dropped, so the parsed list is always a prefix of the input.
+
+///|
+fn check_baggage_limit_round_trip(
+  entries : Array[@propagation.BaggageEntry],
+) -> Unit raise {
+  let header = @propagation.format_baggage_entries(entries)
+  assert_true(header.length() <= @propagation.BAGGAGE_MAX_BYTES)
+  let parsed = @propagation.parse_baggage_entries(header)
+  assert_true(parsed.length() <= @propagation.BAGGAGE_MAX_MEMBERS)
+  assert_true(parsed.length() <= entries.length())
+  let mut i = 0
+  while i < parsed.length() {
+    assert_eq(parsed[i], entries[i])
+    i = i + 1
+  }
+  // Formatting is canonical: the output that fit re-encodes to itself, and
+  // the plain parser sees the same members with properties dropped.
+  assert_eq(@propagation.format_baggage_entries(parsed), header)
+  let pairs = @propagation.parse_baggage(header)
+  assert_eq(pairs.length(), parsed.length())
+  let mut j = 0
+  while j < pairs.length() {
+    assert_eq(pairs[j], (parsed[j].key, parsed[j].value))
+    j = j + 1
+  }
+}
+
+///|
+test "fuzz_baggage_member_limit_truncates_whole_members" {
+  let rng = FuzzRng::new(0x0BAD_5EED_0000_0002L)
+  let mut round = 0
+  while round < 300 {
+    let count = rng.below(90)
+    let entries = random_baggage_entries(rng, count, 6)
+    check_baggage_limit_round_trip(entries)
+    round = round + 1
+  }
+}
+
+///|
+test "fuzz_baggage_byte_limit_truncates_whole_members" {
+  let rng = FuzzRng::new(0x0BAD_5EED_0000_0003L)
+  let mut round = 0
+  while round < 300 {
+    // Long values (and occasionally several properties) push the normalized
+    // header past 8192 bytes after a small number of members.
+    let count = 1 + rng.below(40)
+    let entries = random_baggage_entries(rng, count, 400)
+    check_baggage_limit_round_trip(entries)
+    round = round + 1
+  }
+}
