@@ -64,6 +64,16 @@ test "proto writer fixed fields grow tight buffers for long tags" {
 }
 
 ///|
+test "proto writer fixed32 grows after a multi-byte tag" {
+  let writer = ProtoWriter::with_capacity(5)
+  writer.write_varint(1UL)
+  writer.write_varint(1UL)
+  writer.write_varint(1UL)
+  writer.write_fixed32_field(16, 0x04030201U)
+  assert_eq(writer.to_bytes(), b"\x01\x01\x01\x85\x01\x01\x02\x03\x04")
+}
+
+///|
 test "proto writer fixed64 grows after a five-byte tag" {
   let writer = ProtoWriter::with_capacity(1)
   writer.write_fixed64_field(33554432, 0x0807060504030201UL)
