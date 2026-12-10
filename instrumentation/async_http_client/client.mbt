@@ -1107,8 +1107,10 @@ fn response_body_size(
 ) -> Int32? {
   let encoded = match
     headers.get(@http.CaseInsensitiveString("content-encoding")) {
-    Some(value) =>
-      @http.CaseInsensitiveString(value.trim().to_owned()) != "identity"
+    Some(value) => {
+      let normalized = value.trim().to_owned()
+      normalized != "" && @http.CaseInsensitiveString(normalized) != "identity"
+    }
     None => false
   }
   if headers.get(@http.CaseInsensitiveString("transfer-encoding")) is Some(_) {

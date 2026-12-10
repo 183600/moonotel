@@ -113,3 +113,20 @@ test "response_body_size_treats_identity_encoding_as_unencoded" {
   ])
   assert_eq(response_body_size(headers, 5, false), Some(5))
 }
+
+///|
+test "response_body_size_treats_an_empty_encoding_as_unencoded" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Encoding"), ""),
+    (@http.CaseInsensitiveString("Transfer-Encoding"), "chunked"),
+  ])
+  assert_eq(response_body_size(headers, 5, true), Some(5))
+}
+
+///|
+test "response_body_size_treats_a_blank_encoding_as_unencoded" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Encoding"), "   "),
+  ])
+  assert_eq(response_body_size(headers, 18, true), Some(18))
+}
