@@ -20,3 +20,17 @@ test "percent_encoded_c1_controls_are_dropped_from_environment_headers" {
   assert_eq(config.headers.get("x-c1"), None)
   assert_eq(config.headers.get("x-ok"), Some("value"))
 }
+
+///|
+test "percent_encoded_ascii_controls_are_dropped_from_environment_headers" {
+  @env.set_env_var(
+    "OTEL_EXPORTER_OTLP_HEADERS", "x-nul=%00,x-lf=%0A,x-cr=%0D,x-del=%7F,x-tab=%09,x-ok=value",
+  )
+  let config = @otlp.OtlpHttpConfig::from_env()
+  @env.unset_env_var("OTEL_EXPORTER_OTLP_HEADERS")
+  for name in ["x-nul", "x-lf", "x-cr", "x-del"] {
+    assert_eq(config.headers.get(name), None)
+  }
+  assert_eq(config.headers.get("x-tab"), Some("\t"))
+  assert_eq(config.headers.get("x-ok"), Some("value"))
+}
