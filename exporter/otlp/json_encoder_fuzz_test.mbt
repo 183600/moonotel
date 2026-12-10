@@ -204,14 +204,14 @@ fn jf_random_span(rng : JfRng) -> @sdk.SpanData {
         link_span_id,
         rng.below(4),
         tracestate=jf_random_text(rng, 3),
+        is_remote=rng.below(2) == 0,
       ),
       attributes: jf_random_attributes(rng, 3),
       dropped_attributes_count: rng.below(3),
     })
     j = j + 1
   }
-  let resource : Map[String, @sdk.AttributeValue] = Map([])
-  resource.set("service.name", @sdk.StringValue(jf_random_text(rng, 3)))
+  let resource : Map[String, @sdk.AttributeValue] = jf_random_attributes(rng, 3)
   let status = match rng.below(3) {
     0 => @api.StatusCode::Unset
     1 => @api.StatusCode::Ok
@@ -226,7 +226,11 @@ fn jf_random_span(rng : JfRng) -> @sdk.SpanData {
       tracestate=jf_random_text(rng, 3),
     ),
     parent_span_id: jf_random_bytes(rng, 8),
-    parent_is_remote: None,
+    parent_is_remote: match rng.below(3) {
+      0 => None
+      1 => Some(false)
+      _ => Some(true)
+    },
     kind: @api.SpanKind::Server,
     start_time_unix_nano: jf_ints[rng.below(jf_ints.length())],
     end_time_unix_nano: jf_ints[rng.below(jf_ints.length())],
@@ -245,7 +249,7 @@ fn jf_random_span(rng : JfRng) -> @sdk.SpanData {
     scope_name: jf_random_text(rng, 3),
     scope_version: jf_random_text(rng, 2),
     scope_schema_url: jf_schema_url(rng),
-    scope_attributes: Map([], capacity=1),
+    scope_attributes: jf_random_attributes(rng, 2),
   }
 }
 
@@ -407,6 +411,21 @@ fn jf_check_any_value(
 }
 
 ///|
+fn jf_check_attribute_list(
+  items : Array[Json],
+  attributes : Map[String, @sdk.AttributeValue],
+) -> Unit raise {
+  assert_eq(items.length(), attributes.length())
+  for item in items {
+    let key = jf_string(jf_member(item, "key"))
+    match attributes.get(key) {
+      Some(expected) => jf_check_any_value(jf_member(item, "value"), expected)
+      None => abort("unexpected attribute: " + key)
+    }
+  }
+}
+
+///|
 fn jf_check_attributes(
   json_value : Json,
   attributes : Map[String, @sdk.AttributeValue],
@@ -416,14 +435,72 @@ fn jf_check_attributes(
     assert_false(jf_has_member(json_value, "attributes"))
     return
   }
-  let items = jf_array(jf_member(json_value, "attributes"))
-  assert_eq(items.length(), attributes.length())
-  for item in items {
-    let key = jf_string(jf_member(item, "key"))
-    match attributes.get(key) {
-      Some(expected) => jf_check_any_value(jf_member(item, "value"), expected)
-      None => abort("unexpected attribute: " + key)
-    }
+  jf_check_attribute_list(
+    jf_array(jf_member(json_value, "attributes")),
+    attributes,
+  )
+}
+
+///|
+fn jf_check_optional_count(
+  json_value : Json,
+  key : String,
+  expected : Int32,
+) -> Unit raise {
+  if expected > 0 {
+    assert_eq(jf_number(jf_member(json_value, key)), expected.to_double())
+  } else {
+    assert_false(jf_has_member(json_value, key))
+  }
+}
+
+///|
+fn jf_expected_span_flags(data : @sdk.SpanData) -> Int32 {
+  let flags = data.span_context.trace_flags() & 0xFF
+  match data.parent_is_remote {
+    None => flags
+    Some(is_remote) =>
+      if is_remote {
+        flags | 0x100 | 0x200
+      } else {
+        flags | 0x100
+      }
+  }
+}
+
+///|
+fn jf_expected_link_flags(link : @sdk.SpanLink) -> Int32 {
+  let flags = (link.span_context.trace_flags() & 0xFF) | 0x100
+  if link.span_context.is_remote() {
+    flags | 0x200
+  } else {
+    flags
+  }
+}
+
+///|
+fn jf_check_scope(json_scope : Json, data : @sdk.SpanData) -> Unit raise {
+  assert_eq(jf_string(jf_member(json_scope, "name")), data.scope_name)
+  if data.scope_version != "" {
+    assert_eq(jf_string(jf_member(json_scope, "version")), data.scope_version)
+  } else {
+    assert_false(jf_has_member(json_scope, "version"))
+  }
+  jf_check_attributes(json_scope, data.scope_attributes)
+}
+
+///|
+fn jf_check_resource(
+  json_resource : Json,
+  resource : Map[String, @sdk.AttributeValue],
+) -> Unit raise {
+  if jf_has_member(json_resource, "attributes") {
+    jf_check_attribute_list(
+      jf_array(jf_member(json_resource, "attributes")),
+      resource,
+    )
+  } else {
+    assert_eq(resource.length(), 0)
   }
 }
 
@@ -454,6 +531,31 @@ fn jf_check_span(json_span : Json, data : @sdk.SpanData) -> Unit raise {
     jf_number(jf_member(json_span, "kind")),
     data.kind.otlp_value().to_double(),
   )
+  assert_eq(
+    jf_number(jf_member(json_span, "flags")),
+    jf_expected_span_flags(data).to_double(),
+  )
+  let tracestate = data.span_context.tracestate()
+  if tracestate != "" {
+    assert_eq(jf_string(jf_member(json_span, "traceState")), tracestate)
+  } else {
+    assert_false(jf_has_member(json_span, "traceState"))
+  }
+  jf_check_optional_count(
+    json_span,
+    "droppedAttributesCount",
+    data.dropped_attributes_count,
+  )
+  jf_check_optional_count(
+    json_span,
+    "droppedEventsCount",
+    data.dropped_events_count,
+  )
+  jf_check_optional_count(
+    json_span,
+    "droppedLinksCount",
+    data.dropped_links_count,
+  )
   jf_check_attributes(json_span, data.attributes)
   if data.events.length() == 0 {
     // Empty event lists are not written at all.
@@ -471,6 +573,11 @@ fn jf_check_span(json_span : Json, data : @sdk.SpanData) -> Unit raise {
         jf_uint64_string(event.time_unix_nano),
       )
       jf_check_attributes(json_event, event.attributes)
+      jf_check_optional_count(
+        json_event,
+        "droppedAttributesCount",
+        event.dropped_attributes_count,
+      )
       i = i + 1
     }
   }
@@ -493,6 +600,24 @@ fn jf_check_span(json_span : Json, data : @sdk.SpanData) -> Unit raise {
         link.span_context.span_id_hex(),
       )
       jf_check_attributes(json_link, link.attributes)
+      let link_tracestate = link.span_context.tracestate()
+      if link_tracestate != "" {
+        assert_eq(
+          jf_string(jf_member(json_link, "traceState")),
+          link_tracestate,
+        )
+      } else {
+        assert_false(jf_has_member(json_link, "traceState"))
+      }
+      jf_check_optional_count(
+        json_link,
+        "droppedAttributesCount",
+        link.dropped_attributes_count,
+      )
+      assert_eq(
+        jf_number(jf_member(json_link, "flags")),
+        jf_expected_link_flags(link).to_double(),
+      )
       j = j + 1
     }
   }
@@ -541,6 +666,16 @@ test "fuzz_json_encoder_produces_valid_documents" {
     assert_eq(scopes.length(), 1)
     let spans = jf_array(jf_member(scopes[0], "spans"))
     assert_eq(spans.length(), 1)
+    jf_check_resource(jf_member(groups[0], "resource"), data.resource.as_map())
+    assert_eq(
+      jf_optional_string_member(groups[0], "schemaUrl"),
+      data.resource.schema_url(),
+    )
+    jf_check_scope(jf_member(scopes[0], "scope"), data)
+    assert_eq(
+      jf_optional_string_member(scopes[0], "schemaUrl"),
+      data.scope_schema_url,
+    )
     jf_check_span(spans[0], data)
     i = i + 1
   }
