@@ -168,7 +168,10 @@ fn write_scalar_attribute_header(
   }
   let key_size = 1 + varint_size(key_len.to_uint64()) + key_len
   let kv_size = key_size + 1 + varint_size(any_size.to_uint64()) + any_size
-  let total = 1 + varint_size(kv_size.to_uint64()) + kv_size
+  let tag = (field << 3) | 2
+  let total = varint_size(tag.to_uint64()) +
+    varint_size(kv_size.to_uint64()) +
+    kv_size
   if writer.len + total > writer.buf.length() {
     writer.reserve(total)
   }

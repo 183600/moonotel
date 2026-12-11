@@ -286,3 +286,15 @@ test "proto writer root pool caps retention" {
   assert_eq(encoder_pool.length(), MAX_ENCODER_POOL_SIZE)
   clear_encoder_pool()
 }
+
+///|
+test "proto writer scalar attribute headers reserve long field tags" {
+  let writer = ProtoWriter::with_capacity(18)
+  assert_true(
+    try_encode_scalar_attribute(writer, 16, "aaaaaaaaaa", @sdk.BoolValue(true)),
+  )
+  assert_eq(
+    writer.to_bytes(),
+    b"\x82\x01\x10\x0a\x0aaaaaaaaaaa\x12\x02\x10\x01",
+  )
+}
