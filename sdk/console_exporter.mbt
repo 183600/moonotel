@@ -162,8 +162,11 @@ fn format_span(data : SpanData) -> String {
   }
   out.write_string(" kind=")
   out.write_string(data.kind.to_string())
-  let duration_millis = (data.end_time_unix_nano - data.start_time_unix_nano) /
-    1000000L
+  let duration_millis = if data.end_time_unix_nano > data.start_time_unix_nano {
+    (data.end_time_unix_nano - data.start_time_unix_nano) / 1000000L
+  } else {
+    0L
+  }
   out.write_string(" status=")
   out.write_string(data.status.to_string())
   if data.status_description.length() > 0 {

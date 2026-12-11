@@ -220,3 +220,36 @@ test "console escaping neutralizes bidirectional formatting controls" {
     "\\u061c\\u200e\\u200f\\u202a\\u202e\\u2066\\u2069",
   )
 }
+
+///|
+test "console format clamps an end time before the start time" {
+  let data : SpanData = {
+    name: "reversed",
+    span_context: @api.span_context(
+      @api.bytes_from_hex("55555555555555555555555555555555").unwrap(),
+      @api.bytes_from_hex("6666666666666666").unwrap(),
+      1,
+    ),
+    parent_span_id: [],
+    parent_is_remote: None,
+    kind: @api.SpanKind::Internal,
+    start_time_unix_nano: 5000000L,
+    end_time_unix_nano: 1000000L,
+    attributes: Map([]),
+    events: [],
+    links: [],
+    dropped_attributes_count: 0,
+    dropped_events_count: 0,
+    dropped_links_count: 0,
+    status: @api.StatusCode::Unset,
+    status_description: "",
+    resource: ResourceAttributes::new(Map([])),
+    scope_name: "probe",
+    scope_version: "0.0.1",
+    scope_schema_url: "",
+    scope_attributes: Map([], capacity=1),
+  }
+  let rendered = format_span(data)
+  assert_true(rendered.contains("duration_ms=0"))
+  assert_false(rendered.contains("duration_ms=-"))
+}
