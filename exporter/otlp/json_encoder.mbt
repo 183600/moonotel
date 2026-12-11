@@ -465,8 +465,9 @@ fn json_write_uint64_string(sb : JsonBuf, value : UInt64) -> Unit {
 
 // Append a double as a JSON number. Non-finite values are encoded as the
 // strings "NaN", "Infinity" and "-Infinity", as required by the protobuf JSON
-// mapping. Negative zero keeps its sign bit instead of being rendered as the
-// positive zero by the generic float formatter.
+// mapping. Negative zero is written as `-0.0` rather than `-0`: some protobuf
+// JSON parsers decode the integer token `-0` as positive zero, which would
+// silently lose the sign bit.
 
 ///|
 fn json_write_double(sb : JsonBuf, value : Double) -> Unit {
@@ -478,7 +479,7 @@ fn json_write_double(sb : JsonBuf, value : Double) -> Unit {
     sb.write_bytes(b"\"-Infinity\"")
   } else if value == 0.0 &&
     (value.reinterpret_as_uint64() & 0x8000000000000000UL) != 0UL {
-    sb.write_bytes(b"-0")
+    sb.write_bytes(b"-0.0")
   } else {
     sb.write_string(value.to_string())
   }

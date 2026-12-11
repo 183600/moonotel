@@ -40,10 +40,19 @@ test "json_encoder_preserves_negative_zero_doubles" {
   let attributes = base.attributes.copy()
   attributes.set("negzero", @sdk.DoubleValue(-0.0))
   let span : @sdk.SpanData = { ..base, attributes, }
-  let text = @utf8.decode_lossy(@otlp.encode_trace_request_json([span]))
-  assert_true(text.contains("\"doubleValue\":-0"))
-  // The document remains valid JSON.
-  let _ = parse_json_text(text)
+  let root = encode_json([span])
+  let group = json_array_value(json_member(root, "resourceSpans"))[0]
+  let json_span = json_span_of(group, 0)
+  let value = json_attribute(json_span, "negzero").unwrap()
+  let number = json_number_value(json_member(value, "doubleValue"))
+  // The integer token `-0` is decoded as positive zero by some protobuf JSON
+  // parsers, so the encoder writes an explicit fractional part.
+  assert_true(
+    @utf8.decode_lossy(@otlp.encode_trace_request_json([span])).contains(
+      "\"doubleValue\":-0.0",
+    ),
+  )
+  assert_eq(number.reinterpret_as_uint64(), 0x8000000000000000UL)
 }
 
 ///|
