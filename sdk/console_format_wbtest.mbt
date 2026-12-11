@@ -223,7 +223,7 @@ test "console escaping neutralizes bidirectional formatting controls" {
 
 ///|
 test "console format clamps an end time before the start time" {
-  let data : SpanData = {
+  let base : SpanData = {
     name: "reversed",
     span_context: @api.span_context(
       @api.bytes_from_hex("55555555555555555555555555555555").unwrap(),
@@ -233,8 +233,8 @@ test "console format clamps an end time before the start time" {
     parent_span_id: [],
     parent_is_remote: None,
     kind: @api.SpanKind::Internal,
-    start_time_unix_nano: 5000000L,
-    end_time_unix_nano: 1000000L,
+    start_time_unix_nano: 0L,
+    end_time_unix_nano: 0L,
     attributes: Map([]),
     events: [],
     links: [],
@@ -249,7 +249,18 @@ test "console format clamps an end time before the start time" {
     scope_schema_url: "",
     scope_attributes: Map([], capacity=1),
   }
-  let rendered = format_span(data)
+  let reversed = {
+    ..base,
+    start_time_unix_nano: 5000000L,
+    end_time_unix_nano: 1000000L,
+  }
+  let rendered = format_span(reversed)
   assert_true(rendered.contains("duration_ms=0"))
   assert_false(rendered.contains("duration_ms=-"))
+  let overflowing = {
+    ..base,
+    start_time_unix_nano: -9223372036854775807L - 1L,
+    end_time_unix_nano: 9223372036854775807L,
+  }
+  assert_true(format_span(overflowing).contains("duration_ms=18446744073709"))
 }
