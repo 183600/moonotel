@@ -39,3 +39,24 @@ test "split_path_query_handles_absolute_uris_without_authority" {
     ("example.com:not-a-port/x", ""),
   )
 }
+
+///|
+async test "ServerCall::path and query lazily split a missing path_query" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg(no_wait=true) <| () => {
+      run_server_on(server, call => {
+        call.path_query = None
+        assert_eq(call.path_query, None)
+        assert_eq(call.path(), "/lazy")
+        assert_eq(call.path_query, Some(("/lazy", "q=1")))
+        assert_eq(call.query(), "q=1")
+        call.respond(200, body="ok")
+      })
+    }
+    let (response, body) = @http.get("http://127.0.0.1:\{port}/lazy?q=1")
+    assert_eq(response.code, 200)
+    assert_eq(body.text(), "ok")
+  }
+}
