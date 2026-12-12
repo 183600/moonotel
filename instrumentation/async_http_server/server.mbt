@@ -1979,12 +1979,11 @@ fn wire_response_headers(
     if lower_name == "transfer-encoding" {
       continue
     }
-    let value = sanitize_wire_header_value(value)
     if lower_name == "content-length" &&
       drop_response_content_length(request_method, status_code, value) {
       continue
     }
-    out.set(key, value)
+    out.set(key, sanitize_wire_header_value(value))
   }
   if !response_body_suppressed(request_method, status_code) &&
     !has_valid_content_length(headers) {
