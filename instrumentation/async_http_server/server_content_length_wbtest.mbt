@@ -59,6 +59,22 @@ test "wire_response_headers accepts content-length trimmed by the transport" {
 }
 
 ///|
+test "wire_response_headers checks content-length before stripping CR/LF" {
+  // Embedded CR/LF makes the raw value unusable even though removing them
+  // would leave digits. The capture must describe the framing actually sent,
+  // so the dropped header must not reappear as a normalized Content-Length.
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Length"), "2\r\n3"),
+  ])
+  let wire = wire_response_headers(headers, @http.Get, 200, true)
+  assert_eq(wire.get(@http.CaseInsensitiveString("content-length")), None)
+  assert_eq(
+    wire.get(@http.CaseInsensitiveString("transfer-encoding")),
+    Some("chunked"),
+  )
+}
+
+///|
 test "wire_response_headers rejects negative content-length" {
   let headers : @http.Headers = Map([
     (@http.CaseInsensitiveString("Content-Length"), "-1"),
