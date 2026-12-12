@@ -348,7 +348,10 @@ SDK 提供 `always_on`、`always_off`、`record_only`、`trace_id_ratio_based`
 - HTTP 埋点和 `Tracer::with_span` 使用统一的异常记录语义：`exception` 事件、
   `error.type` 属性与 `Error` 状态；已经设置为 `Ok` 的状态不会被覆盖；
 - 按 Trace API 规则，描述只在 `Error` 时写出；`Ok`/`Unset` 携带的描述会被
-  OTLP 编码器忽略，`Unset` 状态整体省略。
+  OTLP 编码器忽略，`Unset` 状态整体省略；
+- `SpanSdk::wrap_context(sc)` 按 Trace API 将现有 `SpanContext` 包装为
+  非记录型 span：保留 context（含 remote、采样标志与 tracestate），丢弃所有
+  修改，永不导出或通知 processor；无效 context 包装为空 span。
 
 ### 5.4 Processor
 

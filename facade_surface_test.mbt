@@ -85,6 +85,21 @@ pub impl @moonotel.ResourceDetector for FacadeDetector with fn detect(self) {
 pub extend FacadeDetector with @moonotel.ResourceDetector::{detect}
 
 ///|
+test "facade_exposes_the_non_recording_span_wrapper" {
+  let context = @moonotel.span_context(
+    Array::make(16, 1),
+    Array::make(8, 2),
+    @moonotel.TRACE_FLAGS_SAMPLED,
+    is_remote=true,
+  )
+  let span = @moonotel.SpanSdk::wrap_context(context)
+  assert_false(span.is_recording())
+  assert_eq(span.context().trace_id_hex(), context.trace_id_hex())
+  assert_true(span.context().is_remote())
+  assert_true(span.context().is_sampled())
+}
+
+///|
 test "facade_exposes_the_resource_detector_extension_point" {
   let detector = FacadeDetector::new("facade")
   let resource = @moonotel.Resource::detect([detector])

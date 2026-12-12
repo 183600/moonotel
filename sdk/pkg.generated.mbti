@@ -468,6 +468,7 @@ pub fn SpanSdk::start_time_unix_nano(Self) -> Int64
 pub fn SpanSdk::status(Self) -> @api.StatusCode
 pub fn SpanSdk::status_description(Self) -> String
 pub fn SpanSdk::update_name(Self, String) -> Unit
+pub fn SpanSdk::wrap_context(@api.SpanContext) -> Self
 
 pub struct Tracer {
   provider : TracerProviderSdk

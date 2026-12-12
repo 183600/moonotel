@@ -429,6 +429,13 @@ A recording span keeps its data readable after `end()`: the accessors return a
 snapshot of the recorded attributes, events and links, including when the
 provider has no processors registered.
 
+`SpanSdk::wrap_context(ctx)` wraps an existing `SpanContext` in a
+non-recording span, as required by the Trace API. The returned span reports the
+original context (including its remote flag, sampling flags and tracestate),
+discards name, attribute, event, link and status changes, never notifies span
+processors, and is never exported. Wrapping an invalid context yields an empty
+non-recording span.
+
 A span also records whether its parent came from a remote peer.
 `SpanSdk::parent_is_remote()` and `SpanData.parent_is_remote` return
 `Some(false)` for a root span or a locally created parent, `Some(true)` for a

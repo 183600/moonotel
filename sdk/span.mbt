@@ -201,6 +201,36 @@ fn create_span(
   span
 }
 
+// Wrap an existing SpanContext in a non-recording Span, as required by the
+// OpenTelemetry Trace API. The returned span reports the supplied context,
+// preserves its remote, sampling and tracestate state, and discards name,
+// attribute, event, link and status changes. It is never exported and never
+// notifies span processors. Passing an invalid context returns an empty
+// non-recording span, mirroring a tracer with no parent when the SDK is
+// disabled.
+
+///|
+pub fn SpanSdk::wrap_context(context : @api.SpanContext) -> SpanSdk {
+  create_span(
+    "",
+    context.copy(),
+    no_parent_span_id,
+    None,
+    @api.SpanKind::Internal,
+    unix_nano_now(),
+    false,
+    None,
+    SpanLimits::new(),
+    [],
+    Ref(false),
+    Resource::new().snapshot(),
+    "",
+    "",
+    "",
+    Map([]),
+  )
+}
+
 // Allocate the attribute map on first use.
 
 ///|
