@@ -409,6 +409,7 @@ pub impl SpanProcessor for BatchSpanProcessor with fn shutdown(self) {
 ///|
 pub extend BatchSpanProcessor with SpanProcessor::{
   on_end,
+  on_ending,
   on_start,
   force_flush,
   drain_before_shutdown,

@@ -52,6 +52,11 @@ impl SpanExporter with fn force_flush(self) {
 ///|
 pub(open) trait SpanProcessor {
   fn on_start(Self, SpanSdk) -> Unit
+  // Called synchronously from `SpanSdk::end` after the end timestamp is set
+  // but before the span is frozen. The span still accepts attributes, events,
+  // links, name and status changes. Every OnEnding callback runs before any
+  // OnEnd callback. The default does nothing.
+  fn on_ending(Self, SpanSdk) -> Unit = _
   fn on_end(Self, SpanData) -> Unit
   fn force_flush(Self) -> Unit
   // Drain buffered spans without shutting the exporter down. The provider
@@ -70,6 +75,12 @@ pub(open) trait SpanProcessor {
   // drain is done. The default ignores the callback.
   fn set_shutdown_completion(Self, () -> Unit) -> Unit = _
   fn shutdown(Self) -> Unit
+}
+
+///|
+impl SpanProcessor with fn on_ending(self, span) {
+  let _ = self
+  let _ = span
 }
 
 ///|

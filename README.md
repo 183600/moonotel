@@ -493,6 +493,13 @@ OpenTelemetry SDK specification.
 - `SimpleSpanProcessor` exports when a span ends.
 - `BatchSpanProcessor` uses a bounded queue and exports in batches.
 
+`SpanProcessor` also supports the (development-status) OpenTelemetry
+`OnEnding` hook. It runs synchronously inside `SpanSdk::end` after the end
+timestamp is set but before the span is frozen, so a processor may still add
+attributes, events or links, rename the span or change its status. Every
+`OnEnding` callback runs before any `OnEnd` callback, reentrant `end` calls
+from a callback are ignored, and the hook has a no-op default.
+
 Both implement `SpanProcessor::force_flush`: they complete their own pending
 exports and then call `SpanExporter::force_flush`, so a custom exporter can
 flush internal buffers. The exporter method has a no-op default for exporters
@@ -969,8 +976,9 @@ Exporters are single-use sinks. `OtlpHttpExporter` rejects every batch after
 `ExportFailure("OTLP exporter is shut down")`; the async span exporter closes
 its queue on shutdown. Shutting a provider down drains batch processors before
 shutting their exporters down, so already-ending spans are not lost. Once
-shutdown starts, no further `on_start` / `on_end` callbacks are delivered, even
-when a processor triggers the shutdown from inside one of those callbacks.
+shutdown starts, no further `on_start` / `on_ending` / `on_end` callbacks are
+delivered, even when a processor triggers the shutdown from inside one of those
+callbacks.
 
 The OTLP encoders validate live IDs at export time. A span whose trace ID is no
 longer exactly 16 nonzero bytes, or whose span ID is no longer exactly 8

@@ -124,6 +124,23 @@ pub impl SpanProcessor for MultiSpanProcessor with fn on_start(self, span) {
 }
 
 ///|
+pub impl SpanProcessor for MultiSpanProcessor with fn on_ending(self, span) {
+  if !self.shutdown_called.val {
+    let seen : Array[&SpanProcessor] = []
+    for processor in self.processors {
+      // See `on_start`: a reentrant shutdown closes the remaining children.
+      if self.shutdown_called.val {
+        break
+      }
+      if !processor_in_array(seen, processor) {
+        seen.push(processor)
+        processor.on_ending(span)
+      }
+    }
+  }
+}
+
+///|
 pub impl SpanProcessor for MultiSpanProcessor with fn on_end(self, data) {
   if !self.shutdown_called.val {
     let seen : Array[&SpanProcessor] = []
@@ -320,6 +337,7 @@ pub impl SpanProcessor for MultiSpanProcessor with fn shutdown(self) {
 ///|
 pub extend MultiSpanProcessor with SpanProcessor::{
   on_end,
+  on_ending,
   on_start,
   force_flush,
   drain_before_shutdown,

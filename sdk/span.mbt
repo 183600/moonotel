@@ -106,6 +106,9 @@ pub struct SpanSdk {
   start_time_unix_nano : Int64
   mut end_time_unix_nano : Int64
   mut ended : Bool
+  // Set while `end` runs its OnEnding callbacks. Guards against reentrant
+  // `end` calls before the span becomes immutable.
+  priv mut ending : Bool
   recording : Bool
   mut attributes : Map[String, AttributeValue]?
   mut events : Array[SpanEvent]?
@@ -165,6 +168,7 @@ fn create_span(
     start_time_unix_nano,
     end_time_unix_nano: 0,
     ended: false,
+    ending: false,
     recording,
     attributes: None,
     events: None,
@@ -1145,15 +1149,30 @@ fn SpanData::take_from_span(span : SpanSdk) -> SpanData {
 
 ///|
 pub fn SpanSdk::end(self : SpanSdk, end_time_unix_nano? : Int64) -> Unit {
-  if self.ended {
+  if self.ended || self.ending {
     return
   }
-  self.ended = true
+  self.ending = true
   match end_time_unix_nano {
     Some(value) => self.end_time_unix_nano = value
     None => self.end_time_unix_nano = unix_nano_now()
   }
   if self.recording {
+    // OnEnding runs after the end timestamp is known but while the span still
+    // accepts mutations. A reentrant `end` from a callback is ignored via
+    // `ending`, and every OnEnding callback completes before the span is
+    // frozen and any OnEnd callback runs.
+    let ending_seen : Array[&SpanProcessor] = []
+    for processor in self.processors {
+      if self.provider_shutdown.val {
+        break
+      }
+      if !processor_in_array(ending_seen, processor) {
+        ending_seen.push(processor)
+        processor.on_ending(self)
+      }
+    }
+    self.ended = true
     let data = SpanData::take_from_span(self)
     // Keep the snapshot reachable so accessors still report the recorded
     // collections after the mutable fields have been cleared. This also
@@ -1174,6 +1193,8 @@ pub fn SpanSdk::end(self : SpanSdk, end_time_unix_nano? : Int64) -> Unit {
         processor.on_end(data.copy())
       }
     }
+  } else {
+    self.ended = true
   }
 }
 

@@ -352,7 +352,10 @@ SDK 提供 `always_on`、`always_off`、`record_only`、`trace_id_ratio_based`
 
 ### 5.4 Processor
 
-`SpanProcessor` 定义 `on_start`、`on_end`、`shutdown`、`force_flush` 生命周期。
+`SpanProcessor` 定义 `on_start`、`on_ending`、`on_end`、`shutdown`、
+`force_flush` 生命周期。`on_ending` 在 end 时间戳确定后、span 冻结前按注册顺序
+同步调用，此时仍可修改 span；所有 `on_ending` 都先于任何 `on_end`，重入 `end`
+会被忽略，默认实现为空。
 
 - `SimpleSpanProcessor` 在 span end 时立即导出，适合示例和测试。
 - `BatchSpanProcessor` 使用有界队列；`on_end` 只入队，导出失败单独计数。
@@ -400,7 +403,7 @@ provider、processor 和 exporter 都可能在回调内部被再次调用，例�
 | `force_flush` 重入 | 同一 processor 集只由外层执行；副本只补刷自己新增的 processor |
 | shutdown 重入 | 外层 drain 拥有队列；后到的请求在 drain 结束后执行 |
 | processor 正在直接 drain | provider 注册完成回调，等 drain 结束再关闭其余 processor |
-| shutdown 开始后 span 结束 | 不再向 processor 派发 `on_start` / `on_end` |
+| shutdown 开始后 span 结束 | 不再向 processor 派发 `on_start` / `on_ending` / `on_end` |
 
 导出器是单次使用的 sink：关闭后不再接受批次。provider 关闭时先 drain 所有
 batch processor，再关闭 exporter，因此共享同一 exporter 的 processor 不会因为
@@ -499,7 +502,7 @@ exporter 是单次使用的 sink。`OtlpHttpExporter` 在 `shutdown()` 后拒绝
 （包括空批次）；异步 span exporter 关闭队列。异步 span exporter 的队列以 batch
 为单位（默认 256，可用 `max_queue_size` 调整），队列满时丢弃最旧 batch 并计入
 `dropped_batches()`，发送失败计入 `export_failures()`。shutdown 开始后不再派发
-`on_start` / `on_end`，包括在回调内部触发 shutdown 的重入场景。
+`on_start` / `on_ending` / `on_end`，包括在回调内部触发 shutdown 的重入场景。
 
 ### 6.5 同步与异步 exporter 对比
 

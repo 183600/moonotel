@@ -77,6 +77,7 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn shutdown(self) {
 ///|
 pub extend SimpleSpanProcessor with SpanProcessor::{
   on_end,
+  on_ending,
   on_start,
   force_flush,
   drain_before_shutdown,

@@ -161,6 +161,7 @@ pub fn BatchSpanProcessor::is_draining(Self) -> Bool
 pub fn BatchSpanProcessor::is_shutdown(Self) -> Bool
 pub fn BatchSpanProcessor::new(&SpanExporter, max_queue_size? : Int32, max_export_batch_size? : Int32, flush_interval_millis? : Int32) -> Self
 pub fn BatchSpanProcessor::on_end(Self, SpanData) -> Unit
+pub fn BatchSpanProcessor::on_ending(Self, SpanSdk) -> Unit
 pub fn BatchSpanProcessor::on_start(Self, SpanSdk) -> Unit
 pub fn BatchSpanProcessor::queue_size(Self) -> Int32
 pub fn BatchSpanProcessor::set_shutdown_completion(Self, () -> Unit) -> Unit
@@ -235,6 +236,7 @@ pub fn MultiSpanProcessor::is_draining(Self) -> Bool
 pub fn MultiSpanProcessor::is_shutdown(Self) -> Bool
 pub fn MultiSpanProcessor::new(processors? : Array[&SpanProcessor]) -> Self
 pub fn MultiSpanProcessor::on_end(Self, SpanData) -> Unit
+pub fn MultiSpanProcessor::on_ending(Self, SpanSdk) -> Unit
 pub fn MultiSpanProcessor::on_start(Self, SpanSdk) -> Unit
 pub fn MultiSpanProcessor::processor_count(Self) -> Int32
 pub fn MultiSpanProcessor::set_shutdown_completion(Self, () -> Unit) -> Unit
@@ -344,6 +346,7 @@ pub fn SimpleSpanProcessor::is_draining(Self) -> Bool
 pub fn SimpleSpanProcessor::is_shutdown(Self) -> Bool
 pub fn SimpleSpanProcessor::new(&SpanExporter) -> Self
 pub fn SimpleSpanProcessor::on_end(Self, SpanData) -> Unit
+pub fn SimpleSpanProcessor::on_ending(Self, SpanSdk) -> Unit
 pub fn SimpleSpanProcessor::on_start(Self, SpanSdk) -> Unit
 pub fn SimpleSpanProcessor::set_shutdown_completion(Self, () -> Unit) -> Unit
 pub fn SimpleSpanProcessor::shutdown(Self) -> Unit
@@ -536,6 +539,7 @@ pub(open) trait SpanExporter {
 
 pub(open) trait SpanProcessor {
   fn on_start(Self, SpanSdk) -> Unit
+  fn on_ending(Self, SpanSdk) -> Unit = _
   fn on_end(Self, SpanData) -> Unit
   fn force_flush(Self) -> Unit
   fn drain_before_shutdown(Self) -> Unit = _
