@@ -191,6 +191,37 @@ test "split_url_handles_absolute_uris_without_authority" {
 }
 
 ///|
+test "initial_client_attributes infers the scheme default server port" {
+  let http = initial_client_attributes(
+    "http://example.com/path",
+    @http.RequestMethod::Get,
+    0,
+  )
+  assert_eq(
+    http.get(@sdk.SERVER_ADDRESS),
+    Some(@sdk.StringValue("example.com")),
+  )
+  assert_eq(http.get(@sdk.SERVER_PORT), Some(@sdk.IntValue(80)))
+  let https = initial_client_attributes(
+    "https://example.com/path",
+    @http.RequestMethod::Get,
+    0,
+  )
+  assert_eq(
+    https.get(@sdk.SERVER_ADDRESS),
+    Some(@sdk.StringValue("example.com")),
+  )
+  assert_eq(https.get(@sdk.SERVER_PORT), Some(@sdk.IntValue(443)))
+  // An uppercase scheme and an empty port both resolve to the default.
+  let normalized = initial_client_attributes(
+    "HTTPS://example.com:/path",
+    @http.RequestMethod::Get,
+    0,
+  )
+  assert_eq(normalized.get(@sdk.SERVER_PORT), Some(@sdk.IntValue(443)))
+}
+
+///|
 test "initial_client_attributes_handles_absolute_uris_without_authority" {
   let attributes = initial_client_attributes(
     "https:/items?q=1#frag",
