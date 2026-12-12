@@ -190,12 +190,16 @@ pub using @otlp {
 }
 
 // Apply the optional provider overrides in the order documented by `setup`.
+// Detectors are merged last, so the attributes they detect override the
+// environment resource and the explicit `resource`/`resource_attributes`
+// values.
 
 ///|
 fn provider_with_options(
   provider : @sdk.TracerProviderSdk,
   resource? : @sdk.Resource,
   resource_attributes? : Map[String, @sdk.AttributeValue],
+  resource_detectors? : Array[&@sdk.ResourceDetector],
   sampler? : @sdk.Sampler,
   span_limits? : @sdk.SpanLimits,
 ) -> @sdk.TracerProviderSdk {
@@ -206,6 +210,10 @@ fn provider_with_options(
   }
   match resource_attributes {
     Some(values) => provider = provider.with_resource_attributes(values)
+    None => ()
+  }
+  match resource_detectors {
+    Some(detectors) => provider = provider.with_resource_detectors(detectors)
     None => ()
   }
   match sampler {
@@ -286,8 +294,9 @@ fn otlp_span_processor(
 // environment variables. `headers` is merged into the environment headers,
 // overriding same-named entries case-insensitively. `resource` replaces the
 // resource built from the environment, `resource_attributes` are merged into
-// it, and `span_limits` replaces the limits read from the OTEL_SPAN_*
-// environment variables.
+// it, and `resource_detectors` are merged last, so their detected attributes
+// override the environment and explicit resource values. `span_limits`
+// replaces the limits read from the OTEL_SPAN_* environment variables.
 //
 // The exporters are selected by the `exporters` list when it is supplied and
 // by the comma-separated `OTEL_TRACES_EXPORTER` environment variable
@@ -316,6 +325,7 @@ pub fn setup(
   service_name? : String,
   resource? : @sdk.Resource,
   resource_attributes? : Map[String, @sdk.AttributeValue],
+  resource_detectors? : Array[&@sdk.ResourceDetector],
   endpoint? : String,
   headers? : Map[String, String],
   sampler? : @sdk.Sampler,
@@ -330,6 +340,7 @@ pub fn setup(
     @sdk.TracerProviderSdk::new(service_name?),
     resource?,
     resource_attributes?,
+    resource_detectors?,
     sampler?,
     span_limits?,
   )

@@ -169,10 +169,11 @@ fn[G] async_otlp_span_processor(
 // environment variables, `headers` is merged into the environment headers
 // (overriding same-named entries case-insensitively), `resource` replaces the
 // resource built from the environment, `resource_attributes` are merged into
-// it, and `span_limits` replaces the limits read from the OTEL_SPAN_*
-// environment variables. Spans are handed to the background task when they
-// end and sent in coalesced batches; pending spans are drained when the task
-// group exits.
+// it, and `resource_detectors` are merged last, so their detected attributes
+// override the environment and explicit resource values. `span_limits`
+// replaces the limits read from the OTEL_SPAN_* environment variables. Spans
+// are handed to the background task when they end and sent in coalesced
+// batches; pending spans are drained when the task group exits.
 //
 // When `use_batch` is true (or an explicit `batch` configuration is supplied),
 // a `BatchSpanProcessor` is installed in front of the async exporter and a
@@ -191,6 +192,7 @@ pub fn[G] setup(
   service_name? : String,
   resource? : @sdk.Resource,
   resource_attributes? : Map[String, @sdk.AttributeValue],
+  resource_detectors? : Array[&@sdk.ResourceDetector],
   endpoint? : String,
   headers? : Map[String, String],
   sampler? : @sdk.Sampler,
@@ -219,6 +221,10 @@ pub fn[G] setup(
   }
   match resource_attributes {
     Some(values) => provider = provider.with_resource_attributes(values)
+    None => ()
+  }
+  match resource_detectors {
+    Some(detectors) => provider = provider.with_resource_detectors(detectors)
     None => ()
   }
   match sampler {

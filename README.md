@@ -96,6 +96,7 @@ described below.
 - [Install](#install)
 - [Getting started](#getting-started)
   - [Record a span](#record-a-span)
+  - [Resources and detectors](#resources-and-detectors)
   - [Install a global provider](#install-a-global-provider)
   - [Use the async runtime](#use-the-async-runtime)
 - [Examples](#examples)
@@ -270,6 +271,53 @@ not recorded, exported, or counted as dropped by a limit.
 `provider.force_flush()` before the process exits, then `provider.shutdown()`;
 see [Configuration and lifecycle](#configuration-and-lifecycle).
 
+### Resources and detectors
+
+`TracerProviderSdk::new` starts from the resource built by
+`Resource::from_env`: it reads `OTEL_RESOURCE_ATTRIBUTES` and
+`OTEL_SERVICE_NAME` and adds the `telemetry.sdk.*` identity attributes.
+`@moonotel.setup` exposes the provider's resource options:
+
+- `resource=` replaces the environment-built resource.
+- `resource_attributes=` merges individual attributes into it.
+- `resource_detectors=` runs last and merges the detected resources in order;
+  a later detector, and any detected value, overrides earlier and explicit
+  values.
+
+Implement the `ResourceDetector` trait to contribute attributes from a dynamic
+source:
+
+```moonbit
+struct HostDetector {
+  host : String
+}
+
+pub fn HostDetector::new(host : String) -> HostDetector {
+  { host, }
+}
+
+pub impl @sdk.ResourceDetector for HostDetector with fn detect(self) {
+  @sdk.Resource::new(
+    attributes=Map([("host.name", @sdk.StringValue(self.host))]),
+  )
+}
+
+pub extend HostDetector with @sdk.ResourceDetector::{detect}
+
+let provider = @moonotel.setup(
+  service_name="checkout",
+  resource_detectors=[HostDetector::new("checkout-1")],
+  exporters=["console"],
+)
+```
+
+For manual provider construction, `Resource::detect([...])` merges an ordered
+detector list, and `TracerProviderSdk::with_resource_detectors` merges it into
+an existing provider. Every finished `SpanData` carries a `ResourceAttributes`
+snapshot in `data.resource`, including the resource schema URL. Snapshot
+mutators such as `set`, `remove`, and `clear` are copy-on-write and never
+change the provider's resource.
+
 ### Install a global provider
 
 `@moonotel.setup` installs the provider process-wide and returns it. A
@@ -306,9 +354,9 @@ finished spans remain visible instead of being silently dropped. Selecting
 Applications targeting native or wasm that want the OTLP exporter to send from
 a background task can call `@async_runtime.setup(group, ...)` inside a
 `moonbitlang/async` task group. It accepts the same `service_name`, resource,
-sampler, span-limit, endpoint, header, exporter-selection and batch overrides,
-uses the same environment variables, and drains pending spans when the group
-exits.
+resource-detector, sampler, span-limit, endpoint, header, exporter-selection
+and batch overrides, uses the same environment variables, and drains pending
+spans when the group exits.
 
 ```moonbit
 async fn main raise {
