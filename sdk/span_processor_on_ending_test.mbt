@@ -234,3 +234,98 @@ test "multi_span_processor_forwards_on_ending_once_per_child" {
     "second:end",
   ])
 }
+
+///|
+fn on_ending_log_contains(log : Array[String], needle : String) -> Bool {
+  for line in log {
+    if line == needle {
+      return true
+    }
+  }
+  false
+}
+
+///|
+struct OnEndingShutdownProbe {
+  id : String
+  log : Ref[Array[String]]
+  provider : Ref[@sdk.TracerProviderSdk?]
+}
+
+///|
+pub impl @sdk.SpanProcessor for OnEndingShutdownProbe with fn on_start(
+  self,
+  _span,
+) {
+  self.log.val.push(self.id + ":start")
+}
+
+///|
+pub impl @sdk.SpanProcessor for OnEndingShutdownProbe with fn on_ending(
+  self,
+  _span,
+) {
+  self.log.val.push(self.id + ":ending")
+  if self.id == "trigger" {
+    match self.provider.val {
+      Some(provider) => provider.shutdown()
+      None => ()
+    }
+  }
+}
+
+///|
+pub impl @sdk.SpanProcessor for OnEndingShutdownProbe with fn on_end(
+  self,
+  _data,
+) {
+  self.log.val.push(self.id + ":end")
+}
+
+///|
+pub impl @sdk.SpanProcessor for OnEndingShutdownProbe with fn force_flush(self) {
+  let _ = self
+}
+
+///|
+pub impl @sdk.SpanProcessor for OnEndingShutdownProbe with fn shutdown(self) {
+  self.log.val.push(self.id + ":shutdown")
+}
+
+///|
+pub extend OnEndingShutdownProbe with @sdk.SpanProcessor::{
+  on_start,
+  on_ending,
+  on_end,
+  force_flush,
+  shutdown,
+}
+
+///|
+test "on_ending_stops_remaining_callbacks_after_a_reentrant_shutdown" {
+  let log : Ref[Array[String]] = Ref([])
+  let provider_ref : Ref[@sdk.TracerProviderSdk?] = Ref(None)
+  let trigger = OnEndingShutdownProbe::{
+    id: "trigger",
+    log,
+    provider: provider_ref,
+  }
+  let sibling = OnEndingShutdownProbe::{
+    id: "sibling",
+    log,
+    provider: provider_ref,
+  }
+  let provider = @sdk.TracerProviderSdk::new(service_name="on-ending-shutdown")
+    .with_span_processors([trigger, sibling])
+    .with_sampler(@sdk.Sampler::always_on())
+  provider_ref.val = Some(provider)
+  let span = provider.get_tracer("on-ending-shutdown").start_root_span("root")
+  span.end()
+  assert_true(span.is_ended())
+  assert_eq(log.val, [
+    "trigger:start", "sibling:start", "trigger:ending", "trigger:shutdown", "sibling:shutdown",
+  ])
+  assert_false(on_ending_log_contains(log.val, "sibling:ending"))
+  assert_false(on_ending_log_contains(log.val, "trigger:end"))
+  assert_false(on_ending_log_contains(log.val, "sibling:end"))
+}
