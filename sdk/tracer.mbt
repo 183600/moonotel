@@ -173,11 +173,19 @@ pub fn Tracer::start_span(
   } else {
     fallback_id_generator().generate_span_id()
   }
-  let sampler_attributes : Map[String, AttributeValue] = match attributes {
+  let span_attributes : Map[String, AttributeValue]? = match attributes {
+    Some(values) => Some(copy_attribute_map(values))
+    None => None
+  }
+  let sampler_attributes : Map[String, AttributeValue] = match span_attributes {
     Some(values) => copy_attribute_map(values)
     None => Map([])
   }
-  let sampler_links : Array[SpanLink] = match links {
+  let span_links : Array[SpanLink]? = match links {
+    Some(values) => Some(copy_links(values))
+    None => None
+  }
+  let sampler_links : Array[SpanLink] = match span_links {
     Some(values) => copy_links(values)
     None => []
   }
@@ -222,8 +230,8 @@ pub fn Tracer::start_span(
   // SpanContext is invalid are dropped unless they carry attributes or a
   // non-empty tracestate, and the link count/attribute limits are enforced,
   // as specified.
-  let span_links : Array[SpanLink]? = if decision.is_recorded {
-    links
+  let recorded_links : Array[SpanLink]? = if decision.is_recorded {
+    span_links
   } else {
     None
   }
@@ -235,13 +243,13 @@ pub fn Tracer::start_span(
     span_kind,
     start_time,
     decision.is_recorded,
-    span_links,
+    recorded_links,
   )
   // Explicit span attributes are recorded first; sampling annotations only
   // fill keys that are still absent. An explicit attribute therefore wins on
   // a duplicate key and is never displaced by annotations when the span
   // attribute count limit is reached.
-  match attributes {
+  match span_attributes {
     Some(attrs) => span.set_attributes(attrs)
     None => ()
   }
