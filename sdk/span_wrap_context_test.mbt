@@ -107,3 +107,47 @@ test "wrap_context_accepts_an_invalid_context" {
   assert_eq(span.events().length(), 0)
   assert_eq(span.status(), @api.StatusCode::Unset)
 }
+
+///|
+test "wrap_context_replaces_an_invalid_context_with_an_empty_one" {
+  let invalid = @api.span_context(
+    Array::make(16, 0),
+    Array::make(8, 0),
+    @api.TRACE_FLAGS_SAMPLED,
+    tracestate="vendor=value",
+    is_remote=true,
+  )
+  assert_false(invalid.is_valid())
+  let span = @sdk.SpanSdk::wrap_context(invalid)
+  assert_false(span.is_recording())
+  assert_false(span.context().is_valid())
+  assert_false(span.context().is_remote())
+  assert_false(span.context().is_sampled())
+  assert_eq(span.context().trace_flags(), 0)
+  assert_eq(span.context().tracestate(), "")
+  assert_eq(span.context().trace_id_hex(), "00000000000000000000000000000000")
+  assert_eq(span.context().span_id_hex(), "0000000000000000")
+}
+
+///|
+test "wrap_context_replaces_a_zeroed_live_context_with_an_empty_one" {
+  let context = wrap_context_fixture(13)
+  let trace_id = context.trace_id_view()
+  for i in 0..<16 {
+    trace_id[i] = 0
+  }
+  let span_id = context.span_id_view()
+  for i in 0..<8 {
+    span_id[i] = 0
+  }
+  assert_true(context.is_valid())
+  let span = @sdk.SpanSdk::wrap_context(context)
+  assert_false(span.is_recording())
+  assert_false(span.context().is_valid())
+  assert_false(span.context().is_remote())
+  assert_false(span.context().is_sampled())
+  assert_eq(span.context().trace_flags(), 0)
+  assert_eq(span.context().tracestate(), "")
+  assert_eq(span.context().trace_id_hex(), "00000000000000000000000000000000")
+  assert_eq(span.context().span_id_hex(), "0000000000000000")
+}

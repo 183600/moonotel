@@ -211,9 +211,14 @@ fn create_span(
 
 ///|
 pub fn SpanSdk::wrap_context(context : @api.SpanContext) -> SpanSdk {
+  let wrapped = if has_live_valid_ids(context) {
+    context.copy()
+  } else {
+    @api.invalid_span_context()
+  }
   create_span(
     "",
-    context.copy(),
+    wrapped,
     no_parent_span_id,
     None,
     @api.SpanKind::Internal,
