@@ -30,9 +30,6 @@ test "sampler cannot mutate caller-owned attributes or links" {
   assert_eq(span.links()[0].span_context.trace_id_hex(), expected_link_trace)
   span.end()
   let exported = exporter.exported_spans()[0]
-  assert_eq(
-    exported.attributes.get("kept"),
-    Some(@sdk.StringValue("original")),
-  )
+  assert_eq(exported.attributes.get("kept"), Some(@sdk.StringValue("original")))
   assert_eq(exported.links[0].span_context.trace_id_hex(), expected_link_trace)
 }
