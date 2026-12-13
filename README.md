@@ -311,6 +311,12 @@ let provider = @moonotel.setup(
 )
 ```
 
+`setup` also accepts `sampler=`, `span_limits=` and `id_generator=` provider
+overrides. Pass an `IdGenerator` built with `IdGenerator::new(...)` when trace
+and span IDs must come from a custom source; the optional
+`trace_id_is_random=true` argument makes root spans advertise the W3C random
+trace ID flag when the generator really produces random IDs.
+
 For manual provider construction, `Resource::detect([...])` merges an ordered
 detector list, and `TracerProviderSdk::with_resource_detectors` merges it into
 an existing provider. Every finished `SpanData` carries a `ResourceAttributes`
@@ -354,9 +360,9 @@ finished spans remain visible instead of being silently dropped. Selecting
 Applications targeting native or wasm that want the OTLP exporter to send from
 a background task can call `@async_runtime.setup(group, ...)` inside a
 `moonbitlang/async` task group. It accepts the same `service_name`, resource,
-resource-detector, sampler, span-limit, endpoint, header, exporter-selection
-and batch overrides, uses the same environment variables, and drains pending
-spans when the group exits.
+resource-detector, sampler, span-limit, ID-generator, endpoint, header,
+exporter-selection and batch overrides, uses the same environment variables,
+and drains pending spans when the group exits.
 
 ```moonbit
 async fn main raise {

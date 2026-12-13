@@ -194,3 +194,34 @@ test "facade_baggage_entries_round_trip" {
     ("p", "2"),
   ])
 }
+
+///|
+test "setup_applies_id_generator" {
+  @moonotel.shutdown_global_tracer_provider()
+  let trace_id : Array[Int32] = Array::make(16, 0)
+  trace_id[0] = 1
+  trace_id[15] = 2
+  let span_id : Array[Int32] = Array::make(8, 0)
+  span_id[0] = 3
+  span_id[7] = 4
+  let generator = @moonotel.IdGenerator::new(
+    fn() { trace_id.copy() },
+    fn() { span_id.copy() },
+    trace_id_is_random=true,
+  )
+  let provider = @moonotel.setup(
+    service_name="ids-facade",
+    id_generator=generator,
+    exporters=["none"],
+    install_global=false,
+  )
+  let span = provider.get_tracer("ids-scope").start_root_span("op")
+  assert_eq(span.context().trace_id(), trace_id)
+  assert_eq(span.context().span_id(), span_id)
+  assert_true(span.context().is_sampled())
+  assert_true(
+    (span.context().trace_flags() & @moonotel.TRACE_FLAGS_RANDOM) != 0,
+  )
+  span.end()
+  provider.shutdown()
+}

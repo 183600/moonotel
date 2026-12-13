@@ -202,6 +202,7 @@ fn provider_with_options(
   resource_detectors? : Array[&@sdk.ResourceDetector],
   sampler? : @sdk.Sampler,
   span_limits? : @sdk.SpanLimits,
+  id_generator? : @sdk.IdGenerator,
 ) -> @sdk.TracerProviderSdk {
   let mut provider = provider
   match resource {
@@ -222,6 +223,10 @@ fn provider_with_options(
   }
   match span_limits {
     Some(value) => provider = provider.with_span_limits(value)
+    None => ()
+  }
+  match id_generator {
+    Some(value) => provider = provider.with_id_generator(value)
     None => ()
   }
   provider
@@ -296,7 +301,8 @@ fn otlp_span_processor(
 // resource built from the environment, `resource_attributes` are merged into
 // it, and `resource_detectors` are merged last, so their detected attributes
 // override the environment and explicit resource values. `span_limits`
-// replaces the limits read from the OTEL_SPAN_* environment variables.
+// replaces the limits read from the OTEL_SPAN_* environment variables, and
+// `id_generator` replaces the default random trace/span ID generator.
 //
 // The exporters are selected by the `exporters` list when it is supplied and
 // by the comma-separated `OTEL_TRACES_EXPORTER` environment variable
@@ -330,6 +336,7 @@ pub fn setup(
   headers? : Map[String, String],
   sampler? : @sdk.Sampler,
   span_limits? : @sdk.SpanLimits,
+  id_generator? : @sdk.IdGenerator,
   transport? : @otlp.Transport,
   exporters? : Array[String],
   use_batch? : Bool,
@@ -343,6 +350,7 @@ pub fn setup(
     resource_detectors?,
     sampler?,
     span_limits?,
+    id_generator?,
   )
   if !provider.is_disabled() {
     let console_selected = @sdk.exporter_selected(exporters, "console")

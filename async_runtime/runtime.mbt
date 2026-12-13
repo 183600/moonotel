@@ -171,7 +171,8 @@ fn[G] async_otlp_span_processor(
 // resource built from the environment, `resource_attributes` are merged into
 // it, and `resource_detectors` are merged last, so their detected attributes
 // override the environment and explicit resource values. `span_limits`
-// replaces the limits read from the OTEL_SPAN_* environment variables. Spans
+// replaces the limits read from the OTEL_SPAN_* environment variables, and
+// `id_generator` replaces the default random trace/span ID generator. Spans
 // are handed to the background task when they end and sent in coalesced
 // batches; pending spans are drained when the task group exits.
 //
@@ -197,6 +198,7 @@ pub fn[G] setup(
   headers? : Map[String, String],
   sampler? : @sdk.Sampler,
   span_limits? : @sdk.SpanLimits,
+  id_generator? : @sdk.IdGenerator,
   exporters? : Array[String],
   max_queue_size? : Int32,
   use_batch? : Bool,
@@ -233,6 +235,10 @@ pub fn[G] setup(
   }
   match span_limits {
     Some(value) => provider = provider.with_span_limits(value)
+    None => ()
+  }
+  match id_generator {
+    Some(value) => provider = provider.with_id_generator(value)
     None => ()
   }
   if !provider.is_disabled() {
