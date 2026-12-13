@@ -1029,6 +1029,22 @@ Header names are matched case-insensitively. Repeated `tracestate` and
 required for HTTP fields. A duplicated `traceparent` (under any casing) is
 ambiguous, so `extract` ignores the header and restarts the trace.
 
+The first-class `Tracestate` type exposes the tracing API's tracestate
+operations over the same validated grammar:
+
+```moonbit
+let state = @propagation.Tracestate::parse("vendor=value").unwrap()
+let updated = state.add("other", "1").update("vendor", "2").remove("gone")
+assert_eq(updated.to_header(), "vendor=2,other=1")
+```
+
+`get` and `entries` read members without rebuilding the header, while
+`parse_or_empty` returns the empty state for a malformed header. Mutators
+reject invalid keys or values and return the unchanged state; a modified
+member moves to the front, adding to a full list drops the right-most member,
+and `to_header` keeps the 512-character limit by dropping whole entries (long
+entries first).
+
 Parsing is strict about the specification (version `ff`, all-zero IDs, field
 lengths, version-00 extra fields). The two-character version is always
 lowercase hex (`HEXDIGLC`). Version `00` headers must also spell the IDs and
