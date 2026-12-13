@@ -120,15 +120,15 @@ pub fn Tracer::start_span(
     None => unix_nano_now()
   }
   if self.provider.disabled || self.provider.is_shutdown() {
-    let (context, parent_span_id) = match valid_parent {
-      Some(ctx) => (ctx.copy(), ctx.span_id())
-      None => (@api.invalid_span_context(), no_parent_span_id)
+    let context = match valid_parent {
+      Some(ctx) => ctx.copy()
+      None => @api.invalid_span_context()
     }
     return self.build_span(
       name,
       context,
-      parent_span_id,
-      parent_is_remote,
+      no_parent_span_id,
+      None,
       span_kind,
       start_time,
       false,
