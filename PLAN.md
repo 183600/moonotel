@@ -378,7 +378,8 @@ provider 的 `with_*` 方法返回副本，避免修改已共享的 provider。�
 ### 5.5 全局 provider 与 setup
 
 facade 提供进程级 provider 的安装、获取、强制 flush 和关闭。`setup` 负责从
-环境与显式参数构造 resource、sampler、span limits、exporter 与 processor：
+环境与显式参数构造 resource、sampler、span limits、ID generator、exporter 与
+processor：
 
 - 选择 OTLP 但未提供 transport 时，回退到 console exporter（除非已选择
   console），避免 span 静默丢失；
@@ -389,6 +390,8 @@ facade 提供进程级 provider 的安装、获取、强制 flush 和关闭。`s
 - `OTEL_SDK_DISABLED=true` 时不创建 exporter 或 processor，因为 provider 不会
   记录 span；
 - 显式 headers 按名称大小写不敏感地覆盖环境 headers，其余环境 headers 保留；
+- `id_generator=` 替换默认的随机 trace/span ID 生成器；自定义生成器可通过
+  `trace_id_is_random=true` 声明生成的 trace ID 满足 W3C Level 2 随机性要求；
 - `setup` 默认把 provider 安装为全局 provider；`install_global=false` 只返回
   私有 provider，不改变已有的全局 provider；
 - `@async_runtime.setup` 接受同一组覆盖项，并把导出任务与 flush 绑定到传入的
