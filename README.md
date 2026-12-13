@@ -315,7 +315,8 @@ let provider = @moonotel.setup(
 overrides. Pass an `IdGenerator` built with `IdGenerator::new(...)` when trace
 and span IDs must come from a custom source; the optional
 `trace_id_is_random=true` argument makes root spans advertise the W3C random
-trace ID flag when the generator really produces random IDs.
+trace ID flag when the generator really produces random IDs. The installed
+generator is available to SDK embedders through `provider.id_generator()`.
 
 For manual provider construction, `Resource::detect([...])` merges an ordered
 detector list, and `TracerProviderSdk::with_resource_detectors` merges it into

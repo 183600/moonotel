@@ -505,6 +505,7 @@ pub struct TracerProviderSdk {
 }
 pub fn TracerProviderSdk::force_flush(Self) -> Unit
 pub fn TracerProviderSdk::get_tracer(Self, String, version? : String, schema_url? : String, attributes? : Map[String, AttributeValue]) -> Tracer
+pub fn TracerProviderSdk::id_generator(Self) -> IdGenerator
 pub fn TracerProviderSdk::is_disabled(Self) -> Bool
 pub fn TracerProviderSdk::is_shutdown(Self) -> Bool
 pub fn TracerProviderSdk::new(service_name? : String) -> Self

@@ -368,6 +368,13 @@ pub fn TracerProviderSdk::sampler(self : TracerProviderSdk) -> Sampler {
   self.sampler
 }
 
+// The ID generator used by this provider.
+
+///|
+pub fn TracerProviderSdk::id_generator(self : TracerProviderSdk) -> IdGenerator {
+  self.id_generator
+}
+
 // The span collection limits used by this provider.
 
 ///|
