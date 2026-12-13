@@ -75,6 +75,20 @@ test "export_posts_protobuf_to_v1_traces" {
 }
 
 ///|
+test "export_accepts_every_2xx_status_without_retrying" {
+  for status in [201, 202, 204, 299] {
+    let mock = mock_transport(status)
+    let exporter = @otlp.OtlpHttpExporter::new(
+      @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318", max_retries=3),
+      mock.as_transport(),
+    )
+    let result = exporter.export_spans([test_span()])
+    assert_true(result.is_success())
+    assert_eq(mock.urls.length(), 1)
+  }
+}
+
+///|
 test "export_keeps_endpoint_trailing_slash" {
   let mock = mock_transport(200)
   let config = @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318/")

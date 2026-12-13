@@ -1018,6 +1018,11 @@ pub fn OtlpHttpConfig::traces_url(self : OtlpHttpConfig) -> String {
 }
 
 ///|
+fn is_success_status(status_code : Int32) -> Bool {
+  status_code >= 200 && status_code <= 299
+}
+
+///|
 fn is_retryable_status(status_code : Int32) -> Bool {
   match status_code {
     // OTLP/HTTP defines 408, 429, 502, 503 and 504 as retryable and requires
@@ -1168,9 +1173,10 @@ fn shutdown_failure() -> @sdk.ExportResult {
   @sdk.ExportFailure("OTLP exporter is shut down")
 }
 
-// Encode and POST the given spans. HTTP 200 is never retried, but the response
-// body is decoded so that a `partial_success` payload is surfaced as an export
-// failure. Retryable status codes are retried up to `max_retries` times.
+// Encode and POST the given spans. Every 2xx response is successful and is
+// never retried; only HTTP 200 carries an OTLP response body, which is decoded
+// so that a `partial_success` payload is surfaced as an export failure.
+// Retryable status codes are retried up to `max_retries` times.
 // Unsupported protocols and the gzip compression setting are rejected at encode
 // time; `http/json` bodies are encoded with the OTLP JSON mapping.
 
@@ -1249,6 +1255,9 @@ pub fn OtlpHttpExporter::export_spans_http(
           max_size=self.max_response_size,
         )
       }
+    }
+    if is_success_status(response.status_code) {
+      return @sdk.ExportSuccess
     }
     last_failure = "OTLP export failed with HTTP status " +
       response.status_code.to_string()

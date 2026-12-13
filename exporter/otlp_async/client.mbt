@@ -14,6 +14,11 @@
 // stack supports.
 
 ///|
+fn is_success_status(status_code : Int32) -> Bool {
+  status_code >= 200 && status_code <= 299
+}
+
+///|
 fn is_retryable_status(status_code : Int32) -> Bool {
   match status_code {
     // OTLP/HTTP defines 408, 429, 502, 503 and 504 as retryable and requires
@@ -698,9 +703,10 @@ fn retry_backoff_millis(attempt : Int32) -> Int32 {
 }
 
 // A response read under the configured size limit. The body is only kept for
-// HTTP 200 responses, since other statuses are classified from the headers
-// alone and never decoded, but every response body is still read under the
-// limit so an oversized error body cannot bypass it.
+// HTTP 200 responses, since only 200 carries an OTLP response body. Other
+// statuses are classified from the status line and headers alone and are never
+// decoded, but every response body is still read under the limit so an
+// oversized error body cannot bypass it.
 
 ///|
 priv enum LimitedHttpResponse {
@@ -890,6 +896,9 @@ async fn post_trace_request_with_headers(
           )
         }
       Some(WithoutBody(response)) => {
+        if is_success_status(response.code) {
+          return @sdk.ExportSuccess
+        }
         last_failure = "OTLP export failed with HTTP status " +
           response.code.to_string()
         if !is_retryable_status(response.code) {

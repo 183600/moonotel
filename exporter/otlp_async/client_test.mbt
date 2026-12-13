@@ -54,6 +54,28 @@ async test "export_spans posts a protobuf body and accepts HTTP 200" {
 }
 
 ///|
+async test "export_spans accepts a 204 No Content without retrying" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    let requests : Ref[Int32] = Ref(0)
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((_request, _body, conn) => {
+        requests.val = requests.val + 1
+        conn.send_response(204, "No Content")
+      })
+    }
+    let config = @otlp.OtlpHttpConfig::new(
+      endpoint="http://127.0.0.1:\{port}",
+      max_retries=3,
+    )
+    let result = @otlp_async.export_spans(config, [test_span_data()])
+    assert_true(result.is_success())
+    assert_eq(requests.val, 1)
+  }
+}
+
+///|
 async test "export_spans of an empty batch succeeds without a request" {
   let config = @otlp.OtlpHttpConfig::new(endpoint="http://127.0.0.1:1")
   let result = @otlp_async.export_spans(config, [])
