@@ -68,7 +68,8 @@ pub fn BatchConfig::default() -> BatchConfig {
 //
 // - `OTEL_BSP_MAX_QUEUE_SIZE` (default 2048)
 // - `OTEL_BSP_MAX_EXPORT_BATCH_SIZE` (default 512, capped at the queue size)
-// - `OTEL_BSP_SCHEDULE_DELAY` (default 5000 milliseconds)
+// - `OTEL_BSP_SCHEDULE_DELAY` (default 5000 milliseconds; `0` disables the
+//   timed flush)
 //
 // Absent or malformed values fall back to the defaults, as required by the
 // OpenTelemetry specification.

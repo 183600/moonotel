@@ -111,7 +111,7 @@ pub using @context {
 
 // `Context::with_baggage_entries` and `Context::baggage_entries` use the
 // context package's own baggage member type (it carries W3C properties). It is
-// distinct from the propagation `BaggageEntry` re-exported above, so expose it
+// distinct from the propagation `BaggageEntry` re-exported below, so expose it
 // under a name that is unambiguous for facade-only users.
 
 ///|
