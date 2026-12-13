@@ -714,17 +714,17 @@ fn json_skip_value(text : String, start : Int32, depth : Int32) -> Int32? {
 // Parse a `partialSuccess` (`partial_success`) message. Returns the rejected
 // span count, the error message and the index just past the closing brace.
 //
-// A repeated message field is merged: fields present in this occurrence
-// overwrite `rejected`/`message`, while absent fields keep the values from
-// earlier occurrences. A JSON `null` still denotes an empty message, which
-// resets both fields to their defaults.
+// ProtoJSON uses last-wins semantics for duplicate object keys, so each
+// occurrence starts from the field defaults: a later `partialSuccess` replaces
+// earlier values even when it omits a field. This differs from the protobuf
+// wire format, where repeated occurrences of a message field are merged. A
+// JSON `null` denotes an empty message, which also resets both fields to their
+// defaults.
 
 ///|
 fn json_parse_partial_success(
   text : String,
   start : Int32,
-  initial_rejected : Int64,
-  initial_message : String,
 ) -> (Int64, String, Int32)? {
   let len = text.length()
   let at = json_skip_ws(text, start)
@@ -742,12 +742,11 @@ fn json_parse_partial_success(
   if text.unsafe_get(at).to_int() != 0x7B {
     return None
   }
-  let mut rejected = initial_rejected
-  let mut message = initial_message
+  let mut rejected : Int64 = 0L
+  let mut message = ""
   let mut cursor = json_skip_ws(text, at + 1)
   if cursor < len && text.unsafe_get(cursor).to_int() == 0x7D {
-    // An empty object contributes no fields, so an earlier occurrence's
-    // values remain in effect.
+    // An empty object is a later occurrence whose fields are all defaults.
     return Some((rejected, message, cursor + 1))
   }
   while true {
@@ -867,7 +866,7 @@ pub fn decode_export_response_json(
     pos = json_skip_ws(text, pos + 1)
     if key == 0 {
       let (count, text_message, after) = match
-        json_parse_partial_success(text, pos, rejected, message) {
+        json_parse_partial_success(text, pos) {
         Some(triple) => triple
         None => return malformed_response()
       }
