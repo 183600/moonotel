@@ -329,3 +329,39 @@ test "on_ending_stops_remaining_callbacks_after_a_reentrant_shutdown" {
   assert_false(on_ending_log_contains(log.val, "trigger:end"))
   assert_false(on_ending_log_contains(log.val, "sibling:end"))
 }
+
+///|
+test "multi_span_processor_on_ending_stops_after_a_reentrant_shutdown" {
+  let log : Ref[Array[String]] = Ref([])
+  let provider_ref : Ref[@sdk.TracerProviderSdk?] = Ref(None)
+  let trigger = OnEndingShutdownProbe::{
+    id: "trigger",
+    log,
+    provider: provider_ref,
+  }
+  let sibling = OnEndingShutdownProbe::{
+    id: "sibling",
+    log,
+    provider: provider_ref,
+  }
+  let trigger_ref : &@sdk.SpanProcessor = trigger
+  let sibling_ref : &@sdk.SpanProcessor = sibling
+  let multi = @sdk.MultiSpanProcessor::new(processors=[trigger_ref, sibling_ref])
+  let provider = @sdk.TracerProviderSdk::new(
+      service_name="on-ending-multi-shutdown",
+    )
+    .with_span_processor(multi)
+    .with_sampler(@sdk.Sampler::always_on())
+  provider_ref.val = Some(provider)
+  let span = provider
+    .get_tracer("on-ending-multi-shutdown")
+    .start_root_span("root")
+  span.end()
+  assert_true(span.is_ended())
+  assert_eq(log.val, [
+    "trigger:start", "sibling:start", "trigger:ending", "trigger:shutdown", "sibling:shutdown",
+  ])
+  assert_false(on_ending_log_contains(log.val, "sibling:ending"))
+  assert_false(on_ending_log_contains(log.val, "trigger:end"))
+  assert_false(on_ending_log_contains(log.val, "sibling:end"))
+}
