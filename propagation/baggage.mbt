@@ -264,6 +264,26 @@ fn percent_decode_escaped(value : StringView) -> String? {
   }
 }
 
+// Index of the first `%` in a baggage value, or the value length when it has
+// none. Returns -1 when a character before that point may not appear literally.
+
+///|
+fn literal_prefix_length(value : StringView) -> Int32 {
+  let len = value.length()
+  let mut i = 0
+  while i < len {
+    let code = value.unsafe_get(i).to_int()
+    if code == 0x25 {
+      return i
+    }
+    if !is_baggage_value_char(code) {
+      return -1
+    }
+    i = i + 1
+  }
+  len
+}
+
 // Percent-decode a baggage value held as a view, also reporting the byte
 // length of its percent-encoded form. Returns `("", INVALID_BAGGAGE_LENGTH)`
 // when a `%` sequence is truncated or not followed by two hex digits, or when
@@ -272,21 +292,17 @@ fn percent_decode_escaped(value : StringView) -> String? {
 ///|
 fn percent_decode_view_with_length(value : StringView) -> (String, Int32) {
   let len = value.length()
-  // A value without `%` decodes to itself; its characters still need
-  // validating. Every kept character is allowed literally, so the encoded
-  // length equals the number of characters.
-  let mut i = 0
-  while i < len {
-    let code = value.unsafe_get(i).to_int()
-    if code == 0x25 {
-      return percent_decode_escaped_with_length(value)
-    }
-    if !is_baggage_value_char(code) {
-      return ("", INVALID_BAGGAGE_LENGTH)
-    }
-    i = i + 1
+  let prefix = literal_prefix_length(value)
+  if prefix < 0 {
+    return ("", INVALID_BAGGAGE_LENGTH)
   }
-  (value.to_owned(), len)
+  if prefix == len {
+    // A value without `%` decodes to itself. Every kept character is allowed
+    // literally, so the encoded length equals the number of characters.
+    (value.to_owned(), len)
+  } else {
+    percent_decode_escaped_with_length(value)
+  }
 }
 
 // Percent-decode a baggage value. Returns None when a `%` sequence is
@@ -295,23 +311,14 @@ fn percent_decode_view_with_length(value : StringView) -> (String, Int32) {
 ///|
 pub fn percent_decode(value : String) -> String? {
   let len = value.length()
-  // A value without `%` decodes to itself; its characters still need
-  // validating.
-  let mut i = 0
-  while i < len {
-    let code = value.unsafe_get(i).to_int()
-    if code == 0x25 {
-      break
-    }
-    if !is_baggage_value_char(code) {
-      return None
-    }
-    i = i + 1
+  let prefix = literal_prefix_length(value[:])
+  if prefix < 0 {
+    None
+  } else if prefix == len {
+    Some(value)
+  } else {
+    percent_decode_escaped(value[:])
   }
-  if i == len {
-    return Some(value)
-  }
-  percent_decode_escaped(value[:])
 }
 
 // Upper-case hex ASCII byte of every nibble value 0-15.

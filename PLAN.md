@@ -24,7 +24,7 @@
 | 修改 async OTLP 传输（gzip、重试、`Retry-After`） | `exporter/otlp_async/client.mbt` 及同目录测试 |
 | 修改 async setup、flush 或 spawn | `async_runtime/runtime.mbt`、`async_runtime/exporter.mbt` |
 | 修改 HTTP 埋点 | `instrumentation/async_http_client/`、`instrumentation/async_http_server/`、`instrumentation/http_header_capture/` |
-| 更新用户文档或维护说明 | `README.md`、`PLAN.md`、`sdk/readme_usage_test.mbt` |
+| 更新用户文档或维护说明 | `README.md`、`PLAN.md`、`sdk/readme_usage_test.mbt`、`readme_documented_usage_test.mbt` |
 
 ## 目录
 
@@ -172,6 +172,9 @@ instrumentation/*   -> api, context, propagation, sdk, instrumentation/http_head
 | 传播解析严格按 W3C 校验 | 防止畸形 header 污染 trace | 非法输入被忽略或回退为新 root |
 
 ## 3. 目录结构
+
+下面的树只展开关键源码、示例和工程文件；测试文件与被测包放在同一目录，未逐一
+列出。
 
 ```text
 183600/moonotel/
@@ -577,7 +580,7 @@ header。header 捕获默认关闭，按方向分别通过以下变量开启：
 | 白盒测试 | 依赖内部实现的 `*_wbtest.mbt` | 私有 helper、编码细节与队列不变量 |
 | 不变量/fuzz 测试 | 根包 `fuzz_invariants_test.mbt`、`exporter/otlp/*_fuzz_test.mbt` | fuzz/invariant 输入与输出约束 |
 | facade 完整性 | 根包 `facade_*_test.mbt`、`setup_*_test.mbt` | re-export、setup、propagator、sampler 与 resource |
-| 文档示例 | `sdk/readme_usage_test.mbt` | README 的 Getting started 可编译并产生预期 span |
+| 文档示例 | `sdk/readme_usage_test.mbt`、`readme_documented_usage_test.mbt` | README 的 Getting started、resource detector 与 annotating sampler 示例可编译并产生预期结果 |
 
 手动验证示例（需要 native 目标）：
 
@@ -617,10 +620,12 @@ CI 同时运行默认与 native 目标，确保 async 埋点和 exporter 不只�
 
 - 公开类型、函数或默认值变化：更新 README 对应章节与本文档第 5、6 节。
 - 环境变量变化：更新 README 的配置表和本文档 6.2。
-- 目标支持变化：更新 README 的 Packages 表与本文档的目标矩阵。
+- 目标支持变化：更新 README 的 Packages 表，并同步相关 `moon.pkg` 的
+  `supported_targets`；本文档第 2、3 节只描述职责与目录，不重复目标矩阵。
 - 新增、删除或移动包/源文件：同步本文档第 2 节分层表与第 3 节目录树。
-- 用户可见示例变化：同步 `sdk/readme_usage_test.mbt` 或新增可编译测试；
-  关键示例（尤其是 Getting started）必须保持可编译。
+- 用户可见示例变化：同步 `sdk/readme_usage_test.mbt`、
+  `readme_documented_usage_test.mbt` 或新增可编译测试；关键示例（尤其是
+  Getting started）必须保持可编译。
 - README 面向使用者，优先给出可执行步骤、默认值与可复制示例；实现细节和
   维护约定留在本文档。
 - 行为变化：先补回归测试，再更新文档。

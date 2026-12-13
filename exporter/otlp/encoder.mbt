@@ -439,14 +439,28 @@ fn write_decimal(sb : StringBuilder, value : Int32) -> Unit {
   sb.write_char((0x30 + value % 10).unsafe_to_char())
 }
 
+// Append a length prefix and the `:` delimiter that follows it.
+
+///|
+fn write_length_prefix(sb : StringBuilder, length : Int32) -> Unit {
+  write_decimal(sb, length)
+  sb.write_char(':')
+}
+
+// Append a string in the length-prefixed form used by canonical keys.
+
+///|
+fn write_length_prefixed(sb : StringBuilder, value : String) -> Unit {
+  write_length_prefix(sb, value.length())
+  sb.write_string(value)
+}
+
 ///|
 fn resource_key_value(sb : StringBuilder, value : @sdk.AttributeValue) -> Unit {
   match value {
     @sdk.StringValue(text) => {
       sb.write_char('s')
-      write_decimal(sb, text.length())
-      sb.write_char(':')
-      sb.write_string(text)
+      write_length_prefixed(sb, text)
     }
     @sdk.BoolValue(flag) => sb.write_string(if flag { "b1" } else { "b0" })
     @sdk.IntValue(number) => {
@@ -461,18 +475,14 @@ fn resource_key_value(sb : StringBuilder, value : @sdk.AttributeValue) -> Unit {
     }
     @sdk.StringArrayValue(items) => {
       sb.write_string("a")
-      write_decimal(sb, items.length())
-      sb.write_char(':')
+      write_length_prefix(sb, items.length())
       for item in items {
-        write_decimal(sb, item.length())
-        sb.write_char(':')
-        sb.write_string(item)
+        write_length_prefixed(sb, item)
       }
     }
     @sdk.BoolArrayValue(items) => {
       sb.write_string("ab")
-      write_decimal(sb, items.length())
-      sb.write_char(':')
+      write_length_prefix(sb, items.length())
       for item in items {
         sb.write_char(if item { '1' } else { '0' })
       }
@@ -503,9 +513,7 @@ fn resource_key(resource : Map[String, @sdk.AttributeValue]) -> String {
   let sb = StringBuilder()
   for entry in entries {
     let (key, value) = entry
-    write_decimal(sb, key.length())
-    sb.write_char(':')
-    sb.write_string(key)
+    write_length_prefixed(sb, key)
     sb.write_char('=')
     resource_key_value(sb, value)
   }
@@ -713,19 +721,10 @@ fn scope_group_key(
   attributes : Map[String, @sdk.AttributeValue],
 ) -> String {
   let sb = StringBuilder()
-  write_decimal(sb, name.length())
-  sb.write_char(':')
-  sb.write_string(name)
-  write_decimal(sb, version.length())
-  sb.write_char(':')
-  sb.write_string(version)
-  write_decimal(sb, schema_url.length())
-  sb.write_char(':')
-  sb.write_string(schema_url)
-  let attributes_key = resource_key(attributes)
-  write_decimal(sb, attributes_key.length())
-  sb.write_char(':')
-  sb.write_string(attributes_key)
+  write_length_prefixed(sb, name)
+  write_length_prefixed(sb, version)
+  write_length_prefixed(sb, schema_url)
+  write_length_prefixed(sb, resource_key(attributes))
   sb.to_string()
 }
 
@@ -776,12 +775,8 @@ fn resource_key_with_schema(
   let key = resource_key(resource)
   let sb = StringBuilder()
   sb.write_char('s')
-  write_decimal(sb, schema_url.length())
-  sb.write_char(':')
-  sb.write_string(schema_url)
-  write_decimal(sb, key.length())
-  sb.write_char(':')
-  sb.write_string(key)
+  write_length_prefixed(sb, schema_url)
+  write_length_prefixed(sb, key)
   sb.to_string()
 }
 

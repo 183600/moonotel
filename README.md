@@ -77,9 +77,10 @@ async fn main raise {
 }
 ```
 
-Both snippets assume the imports shown in [Getting started](#getting-started).
-The direct SDK path, custom processors, and the full configuration surface are
-described below.
+Both snippets assume the dependency is set up as described in
+[Install](#install) and the imports shown in
+[Getting started](#getting-started). The direct SDK path, custom processors, and
+the full configuration surface are described below.
 
 ## Contents
 
@@ -416,6 +417,10 @@ example's `main.mbt` documents its exact prerequisites.
 
 ## Packages
 
+The `Targets` column reflects each package's `supported_targets`. The async
+transport, async runtime, and HTTP instrumentation packages enable `native` and
+`wasm`; they are not available on `wasm-gc`.
+
 | Package | Purpose | Targets |
 | --- | --- | --- |
 | `183600/moonotel/api` | Trace API data types (`SpanContext`, `SpanKind`, `StatusCode`) | all |
@@ -529,11 +534,11 @@ buffered span is overwritten and counted by `dropped_spans()`.
 Export itself runs synchronously: once the live queue reaches
 `max_export_batch_size`, the batch is exported on the thread that ended the
 span, and `tick()` likewise exports on its caller. The async exporter in
-`183600/moonotel/async_runtime` moves this work off the hot path. Queue size,
-batch size, and flush interval are configurable through `BatchConfig` and the
-`OTEL_BSP_*` variables. Timed flushes are driven by `tick()` or by span
-completion, so a quiet application should call `tick()` from its own loop or use
-the async runtime helper.
+`183600/moonotel/exporter/otlp_async`, wired up by `@async_runtime.setup`, moves
+this work off the hot path. Queue size, batch size, and flush interval are
+configurable through `BatchConfig` and the `OTEL_BSP_*` variables. Timed flushes
+are driven by `tick()` or by span completion, so a quiet application should call
+`tick()` from its own loop or use the async runtime helper.
 
 ## Context and baggage
 
@@ -1214,22 +1219,25 @@ moon test --target native
 bash scripts/check-hygiene.sh
 ```
 
-The async instrumentation and exporter packages target native and wasm. The
-default wasm target compiles and tests them, and `moon check --target native` /
-`moon test --target native` cover the native backend; the wasm-gc backend does
-not support these packages. The push/PR workflow `.github/workflows/ci.yml`
-runs both the default and native checks, `moon fmt --check`, and
-`scripts/check-hygiene.sh`, so a green CI means both backends were compiled and
-tested, formatting is clean, and the repository hygiene checks passed.
+The async runtime, OTLP transport, and HTTP instrumentation packages declare
+`native+wasm` as their supported targets. The default `wasm` target compiles and
+tests them, and
+`moon check --target native` / `moon test --target native` cover the native
+backend; `wasm-gc` does not support these packages. The push/PR workflow
+`.github/workflows/ci.yml` runs both the default and native checks and the
+hygiene script, which includes `moon fmt --check`. A green CI therefore means
+both backends were compiled and tested, formatting is clean, and the repository
+hygiene checks passed.
 
 ## Development
 
 The repository also contains `PLAN.md` with design notes and maintenance
-context. The test suite lives next to each package, and
-`sdk/readme_usage_test.mbt` compiles the Getting started example. Add a
-regression test when changing behavior, keep this README and `PLAN.md` in sync
-when changing public APIs or defaults, and run both the default and native
-checks before committing.
+context. The test suite lives next to each package; `sdk/readme_usage_test.mbt`
+compiles the Getting started example, and `readme_documented_usage_test.mbt`
+covers the resource-detector and annotating-sampler snippets. Add a regression
+test when changing behavior, keep this README and `PLAN.md` in sync when
+changing public APIs or defaults, and run both the default and native checks
+before committing.
 
 ## License
 

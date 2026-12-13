@@ -424,6 +424,25 @@ fn baggage_list_entry(
   None
 }
 
+// The single-entry baggage member carried by a context node. Returns `None`
+// when the node is a removal marker for `key`.
+
+///|
+fn node_baggage_entry(context : Context, key : String) -> BaggageEntry? {
+  match context.value {
+    Some(value) =>
+      Some({
+        key,
+        value,
+        properties: match context.properties {
+          Some(properties) => properties.copy()
+          None => []
+        },
+      })
+    None => None
+  }
+}
+
 // Look up a baggage value, searching outer contexts last. A key removed with
 // `without_value` resolves to `None` and hides values from outer contexts.
 
@@ -484,18 +503,7 @@ pub fn Context::baggage_entry(self : Context, key : String) -> BaggageEntry? {
         match context.key {
           Some(entry_key) =>
             if entry_key == key {
-              match context.value {
-                Some(value) =>
-                  return Some({
-                    key,
-                    value,
-                    properties: match context.properties {
-                      Some(properties) => properties.copy()
-                      None => []
-                    },
-                  })
-                None => return None
-              }
+              return node_baggage_entry(context, key)
             } else {
               cursor = context.parent
             }
@@ -549,16 +557,8 @@ pub fn Context::baggage_entries(self : Context) -> Array[BaggageEntry] {
           Some(key) =>
             if !contains_baggage_key(entries, key) &&
               !is_deleted_baggage_key(deleted, key) {
-              match context.value {
-                Some(value) =>
-                  entries.push({
-                    key,
-                    value,
-                    properties: match context.properties {
-                      Some(properties) => properties.copy()
-                      None => []
-                    },
-                  })
+              match node_baggage_entry(context, key) {
+                Some(entry) => entries.push(entry)
                 None => deleted.push(key)
               }
             }

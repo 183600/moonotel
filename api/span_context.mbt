@@ -382,17 +382,25 @@ pub fn SpanContext::with_trace_flags(
   { ..self.copy(), trace_flags, }
 }
 
+// Copy an ID array with the canonical width required by the Trace API. An ID
+// that was shortened through a view is reported as the canonical all-zero ID.
+
+///|
+fn copy_canonical_id(id : Array[Int32], width : Int32) -> Array[Int32] {
+  if id.length() == width {
+    id.copy()
+  } else {
+    Array::make(width, 0)
+  }
+}
+
 // Get a copy of the trace ID bytes. The result always has the 16-byte shape
 // required by the Trace API; an ID that was shortened through a view is
 // reported as the canonical all-zero ID.
 
 ///|
 pub fn SpanContext::trace_id(self : SpanContext) -> Array[Int32] {
-  if self.trace_id.length() == 16 {
-    self.trace_id.copy()
-  } else {
-    Array::make(16, 0)
-  }
+  copy_canonical_id(self.trace_id, 16)
 }
 
 // Get a copy of the span ID bytes. The result always has the 8-byte shape
@@ -401,11 +409,7 @@ pub fn SpanContext::trace_id(self : SpanContext) -> Array[Int32] {
 
 ///|
 pub fn SpanContext::span_id(self : SpanContext) -> Array[Int32] {
-  if self.span_id.length() == 8 {
-    self.span_id.copy()
-  } else {
-    Array::make(8, 0)
-  }
+  copy_canonical_id(self.span_id, 8)
 }
 
 // Deep-copy this context so that mutating either copy's ID arrays cannot
