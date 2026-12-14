@@ -290,7 +290,13 @@ fn current_utc_year() -> Int32 {
 fn expand_two_digit_year(year_pair : Int32, current_year : Int32) -> Int32 {
   let century = current_year - current_year % 100
   let candidate = century + year_pair
-  if candidate > current_year + 50 {
+  // Choose the unique year with these last two digits inside the RFC 9110
+  // 100-year window. The current-century candidate can be more than 50 years
+  // in the past (for example `00` when the current year is 2051), in which
+  // case the equivalent year in the next century is the closest one.
+  if candidate < current_year - 50 {
+    candidate + 100
+  } else if candidate > current_year + 50 {
     candidate - 100
   } else {
     candidate

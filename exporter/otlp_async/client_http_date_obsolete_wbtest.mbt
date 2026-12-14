@@ -90,6 +90,14 @@ test "rfc850_two_digit_year_uses_the_current_year_window" {
   assert_eq(expand_two_digit_year(20, 2150), 2120)
   assert_eq(expand_two_digit_year(20, 2201), 2220)
   assert_eq(expand_two_digit_year(80, 2201), 2180)
+  // The current-century candidate can be more than 50 years in the past, in
+  // which case the same last two digits in the next century are closer.
+  assert_eq(expand_two_digit_year(0, 1999), 2000)
+  assert_eq(expand_two_digit_year(0, 2051), 2100)
+  assert_eq(expand_two_digit_year(0, 2060), 2100)
+  assert_eq(expand_two_digit_year(24, 2051), 2024)
+  assert_eq(expand_two_digit_year(76, 1999), 1976)
+  assert_eq(expand_two_digit_year(99, 1999), 1999)
 }
 
 ///|
