@@ -47,7 +47,7 @@ let jf_fragments : Array[String] = [
 let jf_doubles : Array[Double] = [
   0.0, -0.0, 1.0, -1.0, 0.5, 1.5, 3.14159265358979, 1.0e21, 1.0e-7, 1.0e300, 1.0e-300,
   1.7976931348623157e308, -1.7976931348623157e308, 5.0e-324, 9007199254740992.0,
-  1.0e16, 1.0e17, 0.1, 0.2, 0.3,
+  1.0e16, 1.0e17, 0.1, 0.2, 0.3, @double.not_a_number, @double.infinity, @double.neg_infinity,
 ]
 
 // Interesting 64-bit integers.
