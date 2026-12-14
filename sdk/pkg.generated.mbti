@@ -147,6 +147,7 @@ pub struct BatchSpanProcessor {
   mut draining : Bool
   mut flushing : Bool
   mut shutdown_pending : Bool
+  mut export_depth : Int32
   mut dropped_spans : UInt64
   mut export_failures : UInt64
   shutdown_completions : Array[() -> Unit]
@@ -338,6 +339,8 @@ pub struct SimpleSpanProcessor {
   exporter : &SpanExporter
   mut shutdown_called : Bool
   mut flushing : Bool
+  mut export_depth : Int32
+  mut shutdown_pending : Bool
   mut export_failures : UInt64
 }
 pub fn SimpleSpanProcessor::drain_before_shutdown(Self) -> Unit

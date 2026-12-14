@@ -102,3 +102,27 @@ test "batch_force_flush_defers_exporter_shutdown_until_export_returns" {
   assert_eq(exporter.exports_after_shutdown_returned.val, 0)
   assert_eq(exporter.shutdowns.val, 1)
 }
+
+///|
+test "batch_on_end_defers_exporter_shutdown_until_export_returns" {
+  let exporter : ShutdownDuringExportExporter = {
+    processor: Ref(None),
+    batches: Ref(0),
+    shutdowns: Ref(0),
+    closed: Ref(false),
+    exports_after_shutdown_returned: Ref(0),
+  }
+  let processor = BatchSpanProcessor::new(
+    exporter,
+    max_queue_size=8,
+    max_export_batch_size=1,
+    flush_interval_millis=0,
+  )
+  exporter.processor.val = Some(processor)
+  processor.on_end(shutdown_export_probe_span("shutdown-on-end"))
+  assert_true(processor.is_shutdown())
+  assert_eq(processor.queue_size(), 0)
+  assert_eq(exporter.batches.val, 1)
+  assert_eq(exporter.exports_after_shutdown_returned.val, 0)
+  assert_eq(exporter.shutdowns.val, 1)
+}

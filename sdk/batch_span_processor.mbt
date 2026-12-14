@@ -29,9 +29,13 @@ pub struct BatchSpanProcessor {
   // Guards `force_flush` against reentry from an exporter. The outer request
   // owns the queue and the exporter's force-flush hook.
   mut flushing : Bool
-  // A shutdown requested while `force_flush` owns the queue. The outer flush
-  // closes the exporter after its in-flight export call returns.
+  // A shutdown requested while an exporter callback owns the queue. The
+  // outermost callback closes the exporter after its in-flight export call
+  // returns.
   mut shutdown_pending : Bool
+  // Number of `export_spans` calls currently on the stack. An exporter may
+  // end a span from `export_spans`, which recursively flushes the queue.
+  mut export_depth : Int32
   mut dropped_spans : UInt64
   mut export_failures : UInt64
   // Set by provider shutdowns that arrived while this processor was already
@@ -68,6 +72,7 @@ pub fn BatchSpanProcessor::new(
     draining: false,
     flushing: false,
     shutdown_pending: false,
+    export_depth: 0,
     dropped_spans: 0,
     export_failures: 0,
     shutdown_completions: [],
@@ -226,9 +231,31 @@ fn BatchSpanProcessor::flush_batch_at(
   self.head = index
   self.count = available - n
   self.last_flush_time_millis = now
-  match self.exporter.export_spans(batch) {
+  self.export_depth = self.export_depth + 1
+  let result = self.exporter.export_spans(batch)
+  self.export_depth = self.export_depth - 1
+  match result {
     ExportSuccess => ()
     ExportFailure(_) => self.export_failures = self.export_failures + 1
+  }
+  self.finish_pending_shutdown()
+}
+
+// Close the exporter after an in-flight export returns when no outer flush or
+// drain owns the queue. A forced flush closes after clearing its own guard; a
+// direct drain leaves the close to the provider's later shutdown pass.
+
+///|
+fn BatchSpanProcessor::finish_pending_shutdown(
+  self : BatchSpanProcessor,
+) -> Unit {
+  if self.shutdown_pending &&
+    !self.shutdown_called &&
+    self.export_depth == 0 &&
+    !self.flushing &&
+    !self.draining {
+    self.shutdown_pending = false
+    self.shutdown()
   }
 }
 
@@ -325,10 +352,7 @@ pub impl SpanProcessor for BatchSpanProcessor with fn force_flush(self) {
     self.exporter.force_flush()
   }
   self.flushing = false
-  if self.shutdown_pending && !self.shutdown_called {
-    self.shutdown_pending = false
-    self.shutdown()
-  }
+  self.finish_pending_shutdown()
 }
 
 ///|
@@ -389,12 +413,13 @@ pub impl SpanProcessor for BatchSpanProcessor with fn shutdown(self) {
     // exporter). The outer drain owns the queue and will close the exporter.
     return
   }
-  if self.flushing {
-    // An export call is still on the stack. The outer flush owns the queue
-    // and will close the exporter after the call returns.
+  if self.flushing || self.export_depth > 0 {
+    // An export call is still on the stack. The outer flush or export owns
+    // the queue and will close the exporter after the call returns.
     self.shutdown_pending = true
     return
   }
+  self.shutdown_pending = false
   // Mark the processor shut down before draining. An exporter may call back
   // into `shutdown` from `export_spans`; the reentrant call must not drain
   // the queue again or shut the exporter down a second time. Keep `draining`

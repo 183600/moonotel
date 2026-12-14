@@ -8,6 +8,12 @@ pub struct SimpleSpanProcessor {
   // Guards `force_flush` against reentry from the exporter's hook. The outer
   // request owns the hook call.
   mut flushing : Bool
+  // Number of exporter callbacks currently on the stack. An exporter may end
+  // a span from `export_span`, which recursively calls back into `on_end`.
+  mut export_depth : Int32
+  // A shutdown requested while an exporter callback is still running. The
+  // outermost callback closes the exporter after it returns.
+  mut shutdown_pending : Bool
   mut export_failures : UInt64
 }
 
@@ -17,7 +23,14 @@ pub struct SimpleSpanProcessor {
 pub fn SimpleSpanProcessor::new(
   exporter : &SpanExporter,
 ) -> SimpleSpanProcessor {
-  { exporter, shutdown_called: false, flushing: false, export_failures: 0, }
+  {
+    exporter,
+    shutdown_called: false,
+    flushing: false,
+    export_depth: 0,
+    shutdown_pending: false,
+    export_failures: 0,
+  }
 }
 
 // Whether `shutdown` has been called.
@@ -44,10 +57,27 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn on_start(self, _span) {
 ///|
 pub impl SpanProcessor for SimpleSpanProcessor with fn on_end(self, data) {
   if !self.shutdown_called && data.span_context.is_sampled() {
-    match self.exporter.export_span(data) {
+    self.export_depth = self.export_depth + 1
+    let result = self.exporter.export_span(data)
+    self.export_depth = self.export_depth - 1
+    match result {
       ExportSuccess => ()
       ExportFailure(_) => self.export_failures = self.export_failures + 1
     }
+    self.finish_pending_shutdown()
+  }
+}
+
+///|
+fn SimpleSpanProcessor::finish_pending_shutdown(
+  self : SimpleSpanProcessor,
+) -> Unit {
+  if self.shutdown_pending &&
+    !self.shutdown_called &&
+    self.export_depth == 0 &&
+    !self.flushing {
+    self.shutdown_pending = false
+    self.shutdown()
   }
 }
 
@@ -60,18 +90,25 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn force_flush(self) {
     return
   }
   self.flushing = true
-  defer {
-    self.flushing = false
-  }
   self.exporter.force_flush()
+  self.flushing = false
+  self.finish_pending_shutdown()
 }
 
 ///|
 pub impl SpanProcessor for SimpleSpanProcessor with fn shutdown(self) {
-  if !self.shutdown_called {
-    self.shutdown_called = true
-    self.exporter.shutdown()
+  if self.shutdown_called {
+    return
   }
+  if self.flushing || self.export_depth > 0 {
+    // An exporter callback is still on the stack. The outermost callback owns
+    // the exporter and closes it after the callback returns.
+    self.shutdown_pending = true
+    return
+  }
+  self.shutdown_pending = false
+  self.shutdown_called = true
+  self.exporter.shutdown()
 }
 
 ///|
