@@ -451,3 +451,46 @@ test "fuzz_baggage_byte_limit_truncates_whole_members" {
     round = round + 1
   }
 }
+
+///|
+test "fuzz_baggage_parse_format_round_trips" {
+  let rng = FuzzRng::new(0x0BAD_5EED_0000_0004L)
+  let mut i = 0
+  while i < 3000 {
+    let text = random_text(rng, 12)
+    let entries = @propagation.parse_baggage_entries(text)
+    let header = @propagation.format_baggage_entries(entries)
+    let reparsed = @propagation.parse_baggage_entries(header)
+    assert_eq(reparsed, entries)
+    assert_eq(@propagation.format_baggage_entries(reparsed), header)
+    let pairs = @propagation.parse_baggage(text)
+    let pair_header = @propagation.format_baggage(pairs)
+    let reparsed_pairs = @propagation.parse_baggage(pair_header)
+    assert_eq(reparsed_pairs, pairs)
+    assert_eq(@propagation.format_baggage(reparsed_pairs), pair_header)
+    i = i + 1
+  }
+}
+
+///|
+test "fuzz_tracestate_parse_format_round_trips" {
+  let rng = FuzzRng::new(0x0BAD_5EED_0000_0005L)
+  let mut i = 0
+  while i < 3000 {
+    let text = random_text(rng, 12)
+    match @propagation.Tracestate::parse(text) {
+      Some(state) => {
+        let header = state.to_header()
+        match @propagation.Tracestate::parse(header) {
+          Some(reparsed) => {
+            assert_eq(reparsed.entries(), state.entries())
+            assert_eq(reparsed.to_header(), header)
+          }
+          None => abort("normalized tracestate did not parse: " + header)
+        }
+      }
+      None => ()
+    }
+    i = i + 1
+  }
+}
