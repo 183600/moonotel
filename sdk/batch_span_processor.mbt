@@ -29,6 +29,9 @@ pub struct BatchSpanProcessor {
   // Guards `force_flush` against reentry from an exporter. The outer request
   // owns the queue and the exporter's force-flush hook.
   mut flushing : Bool
+  // A shutdown requested while `force_flush` owns the queue. The outer flush
+  // closes the exporter after its in-flight export call returns.
+  mut shutdown_pending : Bool
   mut dropped_spans : UInt64
   mut export_failures : UInt64
   // Set by provider shutdowns that arrived while this processor was already
@@ -64,6 +67,7 @@ pub fn BatchSpanProcessor::new(
     shutdown_called: false,
     draining: false,
     flushing: false,
+    shutdown_pending: false,
     dropped_spans: 0,
     export_failures: 0,
     shutdown_completions: [],
@@ -310,17 +314,20 @@ pub impl SpanProcessor for BatchSpanProcessor with fn force_flush(self) {
     return
   }
   self.flushing = true
-  defer {
-    self.flushing = false
-  }
   if self.count > 0 {
     self.drain_queue(@env.now())
   }
-  // The exporter may have been shut down by a callback from `export_spans`.
-  // Do not call force_flush on a closed exporter.
-  if !self.shutdown_called {
+  // A callback from `export_spans` may have requested shutdown. Do not call
+  // the exporter's force-flush hook, and close the exporter only after the
+  // in-flight export call has returned.
+  if !self.shutdown_called && !self.shutdown_pending {
     // The queue is empty now, but the exporter may still hold work internally.
     self.exporter.force_flush()
+  }
+  self.flushing = false
+  if self.shutdown_pending && !self.shutdown_called {
+    self.shutdown_pending = false
+    self.shutdown()
   }
 }
 
@@ -377,33 +384,37 @@ pub impl SpanProcessor for BatchSpanProcessor with fn set_shutdown_completion(
 
 ///|
 pub impl SpanProcessor for BatchSpanProcessor with fn shutdown(self) {
-  if self.draining {
+  if self.draining || self.shutdown_called {
     // A drain is in progress (and may have triggered this call through the
     // exporter). The outer drain owns the queue and will close the exporter.
     return
   }
-  if !self.shutdown_called {
-    // Mark the processor shut down before draining. An exporter may call back
-    // into `shutdown` from `export_spans`; the reentrant call must not drain
-    // the queue again or shut the exporter down a second time. Keep `draining`
-    // set for the whole sequence so a provider shutdown triggered by the
-    // exporter can see that this processor still owns the queue.
-    self.shutdown_called = true
-    self.draining = true
-    defer {
-      self.draining = false
-    }
-    if self.count > 0 {
-      self.drain_queue(@env.now())
-    }
-    self.exporter.shutdown()
-    // A provider shutdown that arrived during the drain installed a callback
-    // to finish closing the other processors. Run them only after this drain
-    // and exporter close are complete, and clear them first to keep the
-    // callbacks idempotent.
-    self.draining = false
-    self.run_shutdown_completions()
+  if self.flushing {
+    // An export call is still on the stack. The outer flush owns the queue
+    // and will close the exporter after the call returns.
+    self.shutdown_pending = true
+    return
   }
+  // Mark the processor shut down before draining. An exporter may call back
+  // into `shutdown` from `export_spans`; the reentrant call must not drain
+  // the queue again or shut the exporter down a second time. Keep `draining`
+  // set for the whole sequence so a provider shutdown triggered by the
+  // exporter can see that this processor still owns the queue.
+  self.shutdown_called = true
+  self.draining = true
+  defer {
+    self.draining = false
+  }
+  if self.count > 0 {
+    self.drain_queue(@env.now())
+  }
+  self.exporter.shutdown()
+  // A provider shutdown that arrived during the drain installed a callback
+  // to finish closing the other processors. Run them only after this drain
+  // and exporter close are complete, and clear them first to keep the
+  // callbacks idempotent.
+  self.draining = false
+  self.run_shutdown_completions()
 }
 
 ///|

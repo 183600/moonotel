@@ -146,6 +146,7 @@ pub struct BatchSpanProcessor {
   mut shutdown_called : Bool
   mut draining : Bool
   mut flushing : Bool
+  mut shutdown_pending : Bool
   mut dropped_spans : UInt64
   mut export_failures : UInt64
   shutdown_completions : Array[() -> Unit]
