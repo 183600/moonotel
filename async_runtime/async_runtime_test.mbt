@@ -164,6 +164,32 @@ async test "queue overflow evicts real batches and ignores empty batches" {
 }
 
 ///|
+async test "queue size below one is clamped to a single batch" {
+  @async.with_task_group() <| group => {
+    let config = @otlp.OtlpHttpConfig::new(
+      endpoint="http://127.0.0.1:1",
+      timeout_millis=100,
+      max_retries=0,
+    )
+    let exporter = @async_runtime.OtlpHttpAsyncSpanExporter::new(
+      config,
+      group,
+      max_queue_size=0,
+    )
+    let provider = @sdk.TracerProviderSdk::new(service_name="queue-min-size").with_span_processor(
+      @sdk.SimpleSpanProcessor::new(exporter),
+    )
+    let tracer = provider.get_tracer("queue-min-size")
+    // Like `max_queue_size=1`, the clamped queue holds one batch and the
+    // second export evicts the first.
+    tracer.start_root_span("one").end()
+    assert_eq(exporter.dropped_batches(), 0)
+    tracer.start_root_span("two").end()
+    assert_eq(exporter.dropped_batches(), 1)
+  }
+}
+
+///|
 async test "otlp async exporter counts failed requests" {
   @async.with_task_group() <| group => {
     let config = @otlp.OtlpHttpConfig::new(

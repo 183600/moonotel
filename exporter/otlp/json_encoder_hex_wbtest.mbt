@@ -23,3 +23,14 @@ test "JSON hex encoding matches bytes_to_hex for every length" {
     len = len + 1
   }
 }
+
+///|
+test "JSON hex encoding renders out-of-range values in the scalar fallback" {
+  let values : Array[Int32] = [256, 271, 512, 4095, -1, -256]
+  for value in values {
+    let sb = JsonBuf::new(1)
+    json_write_hex_quoted(sb, [value])
+    let actual = @utf8.decode_lossy(sb.to_bytes())
+    assert_eq(actual, "\"" + @api.bytes_to_hex([value]) + "\"")
+  }
+}
