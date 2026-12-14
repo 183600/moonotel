@@ -690,6 +690,14 @@ have surrounding HTTP optional whitespace removed. The server records the
 received `User-Agent`; the client records the `User-Agent` it actually sent,
 including one supplied by the HTTP client when the caller did not set it.
 
+Both wrappers record `http.request.body.size` and `http.response.body.size`
+when the size is known and non-zero. The server records the declared
+`Content-Length` of a request (unless a `Transfer-Encoding` makes it
+unreliable) and the UTF-8 length of the response body it writes. The client
+records the size of the in-memory request body it sends and the response size
+implied by the response framing; an automatically decompressed response
+without a trustworthy `Content-Length` keeps its size unknown.
+
 ### Server
 
 ```moonbit
