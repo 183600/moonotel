@@ -49,6 +49,9 @@
   - [6.4 生命周期](#64-生命周期)
   - [6.5 同步与异步 exporter 对比](#65-同步与异步-exporter-对比)
 - [7. HTTP 埋点](#7-http-埋点)
+  - [7.1 服务端 span](#71-服务端-span)
+  - [7.2 客户端 span](#72-客户端-span)
+  - [7.3 URL 脱敏与 header 捕获](#73-url-脱敏与-header-捕获)
 - [8. 测试与 CI](#8-测试与-ci)
 - [9. 里程碑](#9-里程碑)
 - [10. 风险与取舍](#10-风险与取舍)
@@ -490,7 +493,8 @@ let config = @otlp.OtlpHttpConfig::new(
   `User-Agent` 优先。
 - header 在发送前校验名称和值；`Content-Length`、`Transfer-Encoding` 和
   `Accept-Encoding` 等传输层 header 不从配置转发，响应压缩由传输层负责。
-- HTTP 200 不重试；拒绝 span 的 `partial_success` 作为导出失败上报，仅带
+- 任意 2xx 响应都视为成功且不重试；只有 HTTP 200 携带 OTLP 响应体，其余
+  2xx 不解析响应体。拒绝 span 的 `partial_success` 作为导出失败上报，仅带
   warning（rejected 为 0 且 message 非空）的 `partial_success` 视为成功。
 - 可重试状态码为 408/429/502/503/504；其余 4xx/5xx 均为永久失败。
   传输失败同样可重试。
@@ -502,8 +506,8 @@ let config = @otlp.OtlpHttpConfig::new(
 - 默认请求体上限为 64 MiB、响应体上限为 4 MiB；exporter 构造/导出函数与响应
   解码器可通过可选参数覆盖，非正值使用默认值，请求上限在 gzip 压缩前检查；
   异步 exporter 在读取响应时即执行上限，并在 gzip 解压后按解压大小判断；
-  同步与异步 exporter 对非 200 响应的 body 也执行同一上限，超限不再按状态码
-  重试。
+  同步与异步 exporter 对非 200 的响应（含其他 2xx 与错误状态）也执行同一上限，
+  超限不再按状态码重试。
 
 ### 6.4 生命周期
 
@@ -536,6 +540,8 @@ exporter 是单次使用的 sink。`OtlpHttpExporter` 在 `shutdown()` 后拒绝
 HTTP 埋点面向 native+wasm；默认 wasm 目标会编译并执行相关函数体，wasm-gc
 后端不支持这些包。没有 tracer 时，wrapper 直接转发请求，不改变调用方行为。
 
+### 7.1 服务端 span
+
 服务端 `run_server` 为每个请求提取父上下文，创建 `Server` span，记录方法、路径、
 查询串、服务端地址、客户端地址、网络对端地址等属性，并在 handler 执行期间安装上下文。
 `set_route` 更新 `http.route` 与 span 名称；`respond` 记录状态码并把 5xx 标为
@@ -551,9 +557,13 @@ HTTP 埋点面向 native+wasm；默认 wasm 目标会编译并执行相关函数
 回退到对应的 `X-Forwarded-*` 或请求目标。这些头可被客户端伪造，部署方应确保
 代理覆盖或清理它们。
 
+### 7.2 客户端 span
+
 客户端 helper 创建 `Client` span，注入当前 trace context 与 baggage，记录方法、
 URL、服务端地址/端口和响应状态，并把 4xx/5xx 标为 `Error`。只有带显式 scheme
 和 authority 的 URL 才贡献 `server.address` / `server.port`。
+
+### 7.3 URL 脱敏与 header 捕获
 
 URL 属性的 userinfo 会替换为语义约定推荐的 `REDACTED:REDACTED@`，并对 HTTP
 语义约定列出的敏感查询参数做值脱敏。底层 transport 无法使用 URI userinfo，

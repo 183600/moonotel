@@ -711,6 +711,9 @@ async fn main {
 attributes (`http.request.method`, `url.path`, `url.query`, `server.address`,
 `client.address`, `network.transport`, `network.peer.address`, …), installs the
 context while the handler runs, and ends the span afterwards.
+
+#### Forwarded headers
+
 When a reverse proxy supplies `Forwarded#host` / `X-Forwarded-Host`, the
 original host is preferred for `server.address` / `server.port`; `url.scheme`
 prefers `Forwarded#proto` / `X-Forwarded-Proto`, falling back to the scheme of

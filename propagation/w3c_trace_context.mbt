@@ -108,8 +108,8 @@ fn build_hex_pairs() -> FixedArray[UInt32] {
   while b < 256 {
     let hi = b >> 4
     let lo = b & 0x0F
-    let hi_char = if hi < 10 { hi + 48 } else { hi + 87 }
-    let lo_char = if lo < 10 { lo + 48 } else { lo + 87 }
+    let hi_char = hex_ascii.unsafe_get(hi).to_int()
+    let lo_char = hex_ascii.unsafe_get(lo).to_int()
     table.unsafe_set(b, (hi_char | (lo_char << 16)).reinterpret_as_uint())
     b = b + 1
   }

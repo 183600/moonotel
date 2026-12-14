@@ -131,7 +131,7 @@ fn parse_env_limit(name : String) -> Int32? {
       if trimmed == "-1" {
         Some(-1)
       } else {
-        parse_env_non_negative_int(name)
+        parse_decimal_int(trimmed)
       }
     }
     None => None

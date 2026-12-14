@@ -104,60 +104,47 @@ pub fn MultiSpanProcessor::is_shutdown(self : MultiSpanProcessor) -> Bool {
   self.shutdown_called.val
 }
 
+// Deliver a lifecycle notification to each distinct child exactly once. A
+// child may shut this processor down while handling the notification; the
+// remaining children are shut down by `shutdown` and must not receive span
+// events afterwards.
+
 ///|
-pub impl SpanProcessor for MultiSpanProcessor with fn on_start(self, span) {
-  if !self.shutdown_called.val {
-    let seen : Array[&SpanProcessor] = []
-    for processor in self.processors {
-      // A child may shut this processor down while handling the event. The
-      // remaining children are shut down by `shutdown` and must not receive
-      // span events afterwards.
-      if self.shutdown_called.val {
-        break
-      }
-      if !processor_in_array(seen, processor) {
-        seen.push(processor)
-        processor.on_start(span)
-      }
+fn MultiSpanProcessor::for_each_child(
+  self : MultiSpanProcessor,
+  f : (&SpanProcessor) -> Unit,
+) -> Unit {
+  if self.shutdown_called.val {
+    return
+  }
+  let seen : Array[&SpanProcessor] = []
+  for processor in self.processors {
+    if self.shutdown_called.val {
+      break
+    }
+    if !processor_in_array(seen, processor) {
+      seen.push(processor)
+      f(processor)
     }
   }
+}
+
+///|
+pub impl SpanProcessor for MultiSpanProcessor with fn on_start(self, span) {
+  self.for_each_child(fn(processor) { processor.on_start(span) })
 }
 
 ///|
 pub impl SpanProcessor for MultiSpanProcessor with fn on_ending(self, span) {
-  if !self.shutdown_called.val {
-    let seen : Array[&SpanProcessor] = []
-    for processor in self.processors {
-      // See `on_start`: a reentrant shutdown closes the remaining children.
-      if self.shutdown_called.val {
-        break
-      }
-      if !processor_in_array(seen, processor) {
-        seen.push(processor)
-        processor.on_ending(span)
-      }
-    }
-  }
+  self.for_each_child(fn(processor) { processor.on_ending(span) })
 }
 
 ///|
 pub impl SpanProcessor for MultiSpanProcessor with fn on_end(self, data) {
-  if !self.shutdown_called.val {
-    let seen : Array[&SpanProcessor] = []
-    for processor in self.processors {
-      // See `on_start`: a reentrant shutdown closes the remaining children.
-      if self.shutdown_called.val {
-        break
-      }
-      if !processor_in_array(seen, processor) {
-        seen.push(processor)
-        // `SpanData` is immutable by contract. Give each child its own
-        // snapshot so a processor that mutates its copy cannot change what a
-        // later child (or the ended span's accessors) observes.
-        processor.on_end(data.copy())
-      }
-    }
-  }
+  // `SpanData` is immutable by contract. Give each child its own snapshot so
+  // a processor that mutates its copy cannot change what a later child (or the
+  // ended span's accessors) observes.
+  self.for_each_child(fn(processor) { processor.on_end(data.copy()) })
 }
 
 ///|
