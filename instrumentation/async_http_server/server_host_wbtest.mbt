@@ -69,6 +69,27 @@ test "split_host_authority parses valid hosts" {
 }
 
 ///|
+test "split_host_authority validates reg-name percent encoding" {
+  assert_eq(
+    split_host_authority("exa%41mple.com", 80),
+    Some(("exa%41mple.com", 80)),
+  )
+  assert_eq(
+    split_host_authority("exa%2fmple.com", 80),
+    Some(("exa%2fmple.com", 80)),
+  )
+  assert_eq(split_host_authority("exa%zzmple.com", 80), None)
+  assert_eq(split_host_authority("exa%2mple.com", 80), None)
+  assert_eq(split_host_authority("exa%2Gmple.com", 80), None)
+  assert_eq(split_host_authority("exa%", 80), None)
+  assert_eq(split_host_authority("exa%2", 80), None)
+  assert_eq(
+    split_host_authority("exa%41mple.com:80%zz", 80),
+    Some(("exa%41mple.com", -1)),
+  )
+}
+
+///|
 test "split_host_authority rejects malformed ipv6 literals" {
   assert_eq(split_host_authority("[::1", 80), None)
   assert_eq(split_host_authority("[::1]junk", 80), None)
@@ -140,7 +161,8 @@ test "record_host_attributes ignores malformed host authorities" {
       "[::1", "[::1]junk", "[::1]junk:8080", "[[::1]]", "::1", "2001:db8::1", "example.com:8080:90",
       "[::1]:80:90", "[::1]:80]", "[::1]:[80]", "foo]", "example.com/path", "example.com?q=1",
       "example.com#frag", "exa\"mple.com", "exa<mple.com", "exa\\mple.com", "exa|mple.com",
-      "[hello]", "[::1::2]", "[1:2:3:4:5:6:7]", "[::ffff:999.1.1.1]",
+      "exa%zzmple.com", "exa%2mple.com", "exa%2Gmple.com", "exa%", "exa%2", "[hello]",
+      "[::1::2]", "[1:2:3:4:5:6:7]", "[::ffff:999.1.1.1]",
     ] {
     let (span, exporter) = host_attribute_span()
     record_host_attributes(span, ows_header_map([("Host", host)]), "/")

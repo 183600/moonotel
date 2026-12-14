@@ -60,6 +60,27 @@ test "split_url_host_port accepts percent-encoded ipv6 zone characters" {
 }
 
 ///|
+test "split_url_host_port validates reg-name percent encoding" {
+  assert_eq(
+    split_url_host_port("exa%41mple.com", 80),
+    Some(("exa%41mple.com", 80)),
+  )
+  assert_eq(
+    split_url_host_port("exa%2fmple.com", 80),
+    Some(("exa%2fmple.com", 80)),
+  )
+  assert_eq(split_url_host_port("exa%zzmple.com", 80), None)
+  assert_eq(split_url_host_port("exa%2mple.com", 80), None)
+  assert_eq(split_url_host_port("exa%2Gmple.com", 80), None)
+  assert_eq(split_url_host_port("exa%", 80), None)
+  assert_eq(split_url_host_port("exa%2", 80), None)
+  assert_eq(
+    split_url_host_port("exa%41mple.com:80%zz", 80),
+    Some(("exa%41mple.com", -1)),
+  )
+}
+
+///|
 test "split_url_host_port rejects malformed ipvfuture literals" {
   assert_eq(split_url_host_port("[v123]", 80), None)
   assert_eq(split_url_host_port("[v1g.a]", 80), None)
@@ -111,6 +132,18 @@ test "split_url_host_port rejects whitespace and control characters" {
 }
 
 ///|
+test "split_url rejects malformed reg-name percent encoding" {
+  for
+    url in [
+      "http://exa%zzmple.com/x", "http://exa%2mple.com/x", "http://exa%2Gmple.com/x",
+      "http://exa%/x", "http://exa%2/x", "//exa%zzmple.com/x",
+    ] {
+    assert_eq(split_url(url), ("", -1))
+  }
+  assert_eq(split_url("http://exa%41mple.com/x"), ("exa%41mple.com", 80))
+}
+
+///|
 test "split_url rejects authorities with whitespace or control characters" {
   for
     url in [
@@ -145,7 +178,8 @@ test "initial_client_attributes omits server attributes for invalid authorities"
       "http://exa<mple.com/x", "http://exa>mple.com/x", "http://exa\\mple.com/x",
       "http://exa^mple.com/x", "http://exa`mple.com/x", "http://exa{mple.com/x",
       "http://exa|mple.com/x", "http://exa}mple.com/x", "http://user\"name@example.com/x",
-      "//exa\\mple.com/x",
+      "//exa\\mple.com/x", "http://exa%zzmple.com/x", "http://exa%2mple.com/x", "http://exa%2Gmple.com/x",
+      "http://exa%/x", "http://exa%2/x",
     ] {
     let attributes = initial_client_attributes(url, @http.RequestMethod::Get, 0)
     assert_eq(attributes.get(@sdk.SERVER_ADDRESS), None)

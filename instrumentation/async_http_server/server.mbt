@@ -557,6 +557,25 @@ fn is_hex_code(code : Int32) -> Bool {
 }
 
 ///|
+fn has_invalid_reg_name_percent(text : StringView) -> Bool {
+  let len = text.length()
+  let mut i = 0
+  while i < len {
+    if text.unsafe_get(i).to_int() == 0x25 {
+      if i + 2 >= len ||
+        !is_hex_code(text.unsafe_get(i + 1).to_int()) ||
+        !is_hex_code(text.unsafe_get(i + 2).to_int()) {
+        return true
+      }
+      i = i + 3
+    } else {
+      i = i + 1
+    }
+  }
+  false
+}
+
+///|
 fn is_hex_group(text : StringView) -> Bool {
   let len = text.length()
   if len == 0 || len > 4 {
@@ -835,7 +854,15 @@ fn split_host_authority(
     if authority.find("[") is Some(_) || authority.find("]") is Some(_) {
       return None
     }
-    match authority.find(":") {
+    let colon = authority.find(":")
+    let reg_name = match colon {
+      Some(index) => authority[:index]
+      None => authority[:]
+    }
+    if has_invalid_reg_name_percent(reg_name) {
+      return None
+    }
+    match colon {
       None => Some((authority, default_port))
       Some(colon) => {
         let address = authority[:colon].to_owned()
