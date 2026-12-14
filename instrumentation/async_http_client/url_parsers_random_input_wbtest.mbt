@@ -44,20 +44,74 @@ fn url_fuzz_text(rng : UrlFuzzRng, max : Int32) -> String {
 }
 
 ///|
+fn url_fuzz_contains_char(text : String, needle : Char) -> Bool {
+  let mut i = 0
+  while i < text.length() {
+    if text.unsafe_get(i).unsafe_to_char() == needle {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn url_fuzz_scheme_is_valid(scheme : String) -> Bool {
+  if scheme.length() == 0 {
+    return true
+  }
+  if !is_alpha(scheme.unsafe_get(0).unsafe_to_char()) {
+    return false
+  }
+  let mut i = 0
+  while i < scheme.length() {
+    let c = scheme.unsafe_get(i).unsafe_to_char()
+    let code = c.to_int()
+    if (code >= 65 && code <= 90) || !is_scheme_char(c) {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
 test "url_parsers_do_not_panic_on_random_input" {
   let rng = UrlFuzzRng::new(0x1357_9BDF_2468_ACE0L)
   let mut i = 0
   while i < 20000 {
     let text = url_fuzz_text(rng, 24)
-    let _ = split_scheme(text)
-    let _ = split_url(text)
-    let _ = split_url_parts(text)
-    let _ = split_url_path_query(text)
+    let (scheme, host, port) = split_url_parts(text)
+    assert_true(url_fuzz_scheme_is_valid(scheme))
+    assert_false(has_invalid_authority_char(host[:]))
+    assert_false(url_fuzz_contains_char(host, '/'))
+    assert_false(url_fuzz_contains_char(host, '?'))
+    assert_false(url_fuzz_contains_char(host, '#'))
+    assert_false(url_fuzz_contains_char(host, '@'))
+    assert_true(port >= -1 && port <= 65535)
+    assert_eq(split_scheme(text), scheme)
+    assert_eq(split_url(text), (host, port))
+    let (path, query) = split_url_path_query(text)
+    assert_false(url_fuzz_contains_char(path, '#'))
+    assert_false(url_fuzz_contains_char(query, '#'))
     let _ = url_fragment(text)
-    let _ = redact_url(text)
-    let _ = normalize_url_for_transport(text)
-    let _ = split_url_for_transport(text)
-    let _ = connect_authority_target(text)
+    let redacted = redact_url(text)
+    assert_eq(redact_url(redacted), redacted)
+    let normalized = normalize_url_for_transport(text)
+    assert_eq(normalize_url_for_transport(normalized), normalized)
+    let (_, target) = split_url_for_transport(normalized)
+    assert_true(target.length() > 0)
+    assert_eq(target.unsafe_get(0).unsafe_to_char(), '/')
+    assert_false(url_fuzz_contains_char(target, '#'))
+    match connect_authority_target(text) {
+      Some(target) => {
+        assert_false(url_fuzz_contains_char(target, '/'))
+        assert_false(url_fuzz_contains_char(target, '?'))
+        assert_false(url_fuzz_contains_char(target, '#'))
+        assert_false(url_fuzz_contains_char(target, '@'))
+      }
+      None => ()
+    }
     i = i + 1
   }
 }
