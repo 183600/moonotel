@@ -61,19 +61,20 @@ fn take_root_writer(size_hint : Int32) -> ProtoWriter {
 }
 
 ///|
+fn trim_released_writer(writer : ProtoWriter) -> Unit {
+  writer.len = 0
+  if writer.buf.length() > POOLED_BUFFER_BYTES {
+    writer.buf = FixedArray::make(POOLED_BUFFER_BYTES, b'\x00')
+  }
+  for buffer in writer.scratch {
+    trim_released_writer(buffer)
+  }
+}
+
+///|
 fn release_root_writer(writer : ProtoWriter) -> Unit {
   if encoder_pool.length() < MAX_ENCODER_POOL_SIZE {
-    writer.len = 0
-    if writer.buf.length() > POOLED_BUFFER_BYTES {
-      writer.buf = FixedArray::make(POOLED_BUFFER_BYTES, b'\x00')
-    }
-    // The nested writers retained on the scratch stack are trimmed as well.
-    for buffer in writer.scratch {
-      buffer.len = 0
-      if buffer.buf.length() > POOLED_BUFFER_BYTES {
-        buffer.buf = FixedArray::make(POOLED_BUFFER_BYTES, b'\x00')
-      }
-    }
+    trim_released_writer(writer)
     encoder_pool.push(writer)
   }
 }
