@@ -78,6 +78,21 @@ test "exporter accepts a response at the configured limit" {
 }
 
 ///|
+test "exporter accepts non-200 2xx responses with oversized bodies" {
+  for status_code in [201, 202, 204, 299] {
+    let transport : @otlp.Transport = fn(_url, _headers, _body) {
+      { status_code, body: b"ab", }
+    }
+    let exporter = @otlp.OtlpHttpExporter::new(
+      @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318"),
+      transport,
+      max_response_size=1,
+    )
+    assert_true(exporter.export_spans([test_span()]).is_success())
+  }
+}
+
+///|
 test "exporter applies the response size limit to retryable error bodies" {
   let calls : Ref[Int32] = Ref(0)
   let transport : @otlp.Transport = fn(_url, _headers, _body) {

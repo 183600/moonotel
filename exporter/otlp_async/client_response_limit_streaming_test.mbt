@@ -100,6 +100,35 @@ async fn gzip_response_body(data : Bytes) -> Bytes {
 }
 
 ///|
+async test "non-200 2xx success bodies are not subject to the response limit" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((_request, body, conn) => {
+        let _ = body.read_all()
+        conn.send_response(202, "Accepted")
+        conn.write(b"ab")
+        conn.flush()
+        // The client must report success without reading this body.
+        @async.sleep(5000)
+      })
+    }
+    let config = @otlp.OtlpHttpConfig::new(
+      endpoint="http://127.0.0.1:\{port}",
+      timeout_millis=5000,
+      max_retries=0,
+    )
+    let result = @otlp_async.export_spans(
+      config,
+      [test_span_data()],
+      max_response_size=1,
+    )
+    assert_true(result.is_success())
+  }
+}
+
+///|
 async test "response size limit applies to retryable error bodies" {
   @async.with_task_group() <| group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))

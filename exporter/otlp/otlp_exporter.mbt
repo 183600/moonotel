@@ -1240,10 +1240,10 @@ pub fn OtlpHttpExporter::export_spans_http(
     // add headers, and that must not mutate the exporter's reusable snapshot
     // or the headers of later attempts.
     let response = (self.transport)(url, headers.copy(), body)
-    if response.body.length() > self.max_response_size {
-      return response_size_limit_failure(self.max_response_size)
-    }
     if response.status_code == 200 {
+      if response.body.length() > self.max_response_size {
+        return response_size_limit_failure(self.max_response_size)
+      }
       if json {
         return decode_export_response_json(
           response.body,
@@ -1258,6 +1258,9 @@ pub fn OtlpHttpExporter::export_spans_http(
     }
     if is_success_status(response.status_code) {
       return @sdk.ExportSuccess
+    }
+    if response.body.length() > self.max_response_size {
+      return response_size_limit_failure(self.max_response_size)
     }
     last_failure = "OTLP export failed with HTTP status " +
       response.status_code.to_string()

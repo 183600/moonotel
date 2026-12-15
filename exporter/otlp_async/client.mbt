@@ -726,8 +726,9 @@ const RESPONSE_BUFFER_INITIAL_CAPACITY : Int32 = 65536
 
 // POST `body` and read at most `max_response_size` response bytes. Reading
 // through the streaming client keeps the limit effective before the whole
-// body (including a gzip-expanded body) has been buffered, for both successful
-// and error responses.
+// body (including a gzip-expanded body) has been buffered, for HTTP 200 and
+// error responses. Other 2xx responses are successful without a body, so they
+// are not read and cannot fail the response size limit.
 
 ///|
 async fn post_with_response_limit(
@@ -740,6 +741,12 @@ async fn post_with_response_limit(
   defer client.close()
   client.write(body)
   let response = client.end_request()
+  // OTLP treats every 2xx as a successful export and defines a response body
+  // only for HTTP 200. Ignore a body on any other 2xx status rather than
+  // reading it or applying the response size limit to it.
+  if response.code != 200 && is_success_status(response.code) {
+    return WithoutBody(response)
+  }
   let initial_capacity = if max_response_size < RESPONSE_BUFFER_INITIAL_CAPACITY {
     max_response_size
   } else {
