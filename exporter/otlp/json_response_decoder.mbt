@@ -453,6 +453,13 @@ fn json_normalize_numeric_int64(token : String) -> String? {
 
 ///|
 fn json_parse_numeric_int64(token : String) -> Int64? {
+  let end = match json_skip_number(token, 0) {
+    Some(end) => end
+    None => return None
+  }
+  if end != token.length() {
+    return None
+  }
   match json_parse_decimal_int64(token) {
     Some(value) => Some(value)
     None =>

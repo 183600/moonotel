@@ -88,3 +88,18 @@ test "json_decode_rejects_quoted_negative_rejected_spans" {
     @sdk.ExportFailure("malformed OTLP response body"),
   )
 }
+
+///|
+test "json_decode_rejects_quoted_leading_zero_forms" {
+  for
+    number in [
+      "\"01\"", "\"00\"", "\"000.0\"", "\"01e1\"", "\"01.0\"", "\"00e5\"",
+    ] {
+    assert_eq(
+      decode_string_number_body(
+        "{\"partialSuccess\":{\"rejectedSpans\":" + number + "}}",
+      ),
+      @sdk.ExportFailure("malformed OTLP response body"),
+    )
+  }
+}
