@@ -81,7 +81,7 @@ pub fn attach(context : Context) -> Context {
   // backend. `physical_equal` identifies the exact attachment returned by this
   // call, and the marker lets `detach` ignore a stale token after a newer
   // attach.
-  let token = { ..previous, is_attach_token: true }
+  let token = { ..previous, is_attach_token: true, }
   pending_attachments.push((token, previous, backend))
   token
 }

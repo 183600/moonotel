@@ -77,10 +77,7 @@ test "stale_token_does_not_clobber_a_newer_attach" {
   @context.detach(first)
   assert_eq(@context.current_context().value("mark"), Some("second"))
   @context.detach(second)
-  assert_eq(
-    @context.current_context().value("mark"),
-    saved.value("mark"),
-  )
+  assert_eq(@context.current_context().value("mark"), saved.value("mark"))
 }
 
 ///|
@@ -101,8 +98,5 @@ test "stale_token_does_not_resurrect_an_older_context_after_nested_attach" {
   @context.detach(outer)
   assert_eq(@context.current_context().value("mark"), Some("later"))
   @context.detach(later)
-  assert_eq(
-    @context.current_context().value("mark"),
-    saved.value("mark"),
-  )
+  assert_eq(@context.current_context().value("mark"), saved.value("mark"))
 }
