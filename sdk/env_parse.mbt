@@ -56,19 +56,78 @@ fn env_non_negative_int(name : String, default : Int32) -> Int32 {
   }
 }
 
-// Parse an environment value as a decimal floating-point number. `parse_double`
-// accepts digit separators, which are not part of the decimal notation used by
-// the standard OTEL environment variables, so reject them explicitly.
+// Check the decimal floating-point grammar used by the standard OTEL
+// environment variables: an optional sign, a digit run with an optional
+// fractional part, and an optional decimal exponent. Other forms accepted by
+// `parse_double` (digit separators, hexadecimal floats, infinities and NaN)
+// are not part of that notation.
+
+///|
+fn is_decimal_float(value : StringView) -> Bool {
+  let len = value.length()
+  if len == 0 {
+    return false
+  }
+  let mut i = 0
+  let first = value.unsafe_get(i).to_int()
+  if first == 0x2B || first == 0x2D {
+    i = i + 1
+  }
+  let mut digits = 0
+  while i < len {
+    let code = value.unsafe_get(i).to_int()
+    if code < 0x30 || code > 0x39 {
+      break
+    }
+    digits = digits + 1
+    i = i + 1
+  }
+  if i < len && value.unsafe_get(i) == '.' {
+    i = i + 1
+    while i < len {
+      let code = value.unsafe_get(i).to_int()
+      if code < 0x30 || code > 0x39 {
+        break
+      }
+      digits = digits + 1
+      i = i + 1
+    }
+  }
+  if digits == 0 {
+    return false
+  }
+  if i < len {
+    let code = value.unsafe_get(i).to_int()
+    if code != 0x45 && code != 0x65 {
+      return false
+    }
+    i = i + 1
+    if i < len {
+      let sign = value.unsafe_get(i).to_int()
+      if sign == 0x2B || sign == 0x2D {
+        i = i + 1
+      }
+    }
+    let mut exponent_digits = 0
+    while i < len {
+      let code = value.unsafe_get(i).to_int()
+      if code < 0x30 || code > 0x39 {
+        return false
+      }
+      exponent_digits = exponent_digits + 1
+      i = i + 1
+    }
+    if exponent_digits == 0 {
+      return false
+    }
+  }
+  true
+}
 
 ///|
 fn parse_decimal_double(value : StringView) -> Double? {
-  let len = value.length()
-  let mut i = 0
-  while i < len {
-    if value.unsafe_get(i) == '_' {
-      return None
-    }
-    i = i + 1
+  if !is_decimal_float(value) {
+    return None
   }
   let parsed = @string.parse_double(value) catch { _ => return None }
   Some(parsed)
