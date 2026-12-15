@@ -19,6 +19,9 @@ pub struct Context {
   // When set, every baggage value stored in an outer node is hidden. This is
   // the marker installed by `without_baggage` and by an empty baggage update.
   clear_baggage : Bool
+  // Marks the opaque token returned by `attach` (a copy of the previous
+  // context), so `detach` can distinguish a stale token from a raw context.
+  is_attach_token : Bool
   parent : Context?
 }
 
@@ -76,6 +79,7 @@ let root_context : Context = {
   baggage_map: None,
   baggage_list: None,
   clear_baggage: false,
+  is_attach_token: false,
   parent: None,
 }
 
@@ -105,6 +109,7 @@ fn Context::child_node(self : Context) -> Context {
     baggage_map: None,
     baggage_list: None,
     clear_baggage: false,
+    is_attach_token: false,
     parent: Some(self),
   }
 }
@@ -351,6 +356,7 @@ pub fn Context::with_baggage_from(self : Context, other : Context) -> Context {
       baggage_map: node.baggage_map,
       baggage_list: node.baggage_list,
       clear_baggage: node.clear_baggage,
+      is_attach_token: false,
       parent: Some(result),
     }
     i = i - 1

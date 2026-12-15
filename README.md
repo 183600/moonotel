@@ -546,7 +546,10 @@ are driven by `tick()` or by span completion, so a quiet application should call
 (a string value plus optional W3C properties).
 `@context.with_context(ctx, fn() { ... })`, `attach` / `detach`, and
 `with_span_context` scope it. `Tracer::start_span_with_context` picks up the
-current context automatically.
+current context automatically. `attach` returns an opaque token carrying the
+previous context; detaching a token that has already been detached is a no-op
+(including after a newer `attach`), so a stale token cannot overwrite the newer
+context.
 
 The default ambient storage is a single process-global slot, which is correct
 for synchronous single-flow code. It is not coroutine-local. Concurrent tasks

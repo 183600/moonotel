@@ -36,15 +36,17 @@ let storage : Ref[ContextStorage] = Ref({
   set: global_set,
 })
 
-// Attach tokens that still need to be detached, paired with the backend that
-// served the matching `attach`. Each token is a distinct copy of the previous
-// `Context` value, so two attaches that started from equal values still have
-// distinguishable tokens; remembering the backend here lets `detach` restore
-// through that backend even if `set_context_storage` swapped the process-wide
-// backend in between (the same hazard `with_context` guards against).
+// Attach tokens that still need to be detached, paired with the previous
+// context and the backend that served the matching `attach`. Each token is a
+// distinct copy of the previous `Context` value marked as an attach token, so
+// two attaches that started from equal values still have distinguishable
+// tokens and a stale token can be recognized after its entry is removed.
+// Remembering the backend here lets `detach` restore through that backend even
+// if `set_context_storage` swapped the process-wide backend in between (the
+// same hazard `with_context` guards against).
 
 ///|
-let pending_attachments : Array[(Context, ContextStorage)] = []
+let pending_attachments : Array[(Context, Context, ContextStorage)] = []
 
 // Replace the storage backend and return the previous one (pass it back to
 // restore the default behavior). Intended for runtime integrations that can
@@ -72,13 +74,15 @@ pub fn attach(context : Context) -> Context {
   let backend = storage.val
   let previous = (backend.current)()
   (backend.set)(context)
-  // The token is a distinct copy of the previous context. Several logical
-  // flows can attach from the same context value (for example two backends
-  // that both currently hold `Context::root()`), so matching on the value
-  // alone would route `detach` through the wrong backend. `physical_equal`
-  // identifies the exact attachment returned by this call.
-  let token = { ..previous, }
-  pending_attachments.push((token, backend))
+  // The token is a distinct copy of the previous context marked as an attach
+  // token. Several logical flows can attach from the same context value (for
+  // example two backends that both currently hold `Context::root()`), so
+  // matching on the value alone would route `detach` through the wrong
+  // backend. `physical_equal` identifies the exact attachment returned by this
+  // call, and the marker lets `detach` ignore a stale token after a newer
+  // attach.
+  let token = { ..previous, is_attach_token: true }
+  pending_attachments.push((token, previous, backend))
   token
 }
 
@@ -86,7 +90,10 @@ pub fn attach(context : Context) -> Context {
 // restore is routed through the backend that served `attach`, so a scoped
 // context cannot remain installed in that backend when the process-wide
 // backend was swapped in between. A token with no outstanding attachment (for
-// example because `detach` is called twice) falls back to the current backend.
+// example because `detach` was already called, or a newer attach happened in
+// between) is a no-op so a stale token cannot clobber newer context. A context
+// that was not returned by `attach` still restores through the current
+// backend.
 
 ///|
 pub fn detach(previous : Context) -> Unit {
@@ -98,9 +105,9 @@ pub fn detach(previous : Context) -> Unit {
     found = found - 1
   }
   if found >= 0 {
-    let (_, backend) = pending_attachments.remove(found)
-    (backend.set)(previous)
-  } else {
+    let (_, previous_context, backend) = pending_attachments.remove(found)
+    (backend.set)(previous_context)
+  } else if !previous.is_attach_token {
     (storage.val.set)(previous)
   }
 }

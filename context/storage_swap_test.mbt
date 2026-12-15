@@ -61,3 +61,48 @@ test "detach_is_idempotent_for_repeated_tokens" {
   @context.detach(token)
   assert_eq(@context.current_context().value("k"), saved.value("k"))
 }
+
+///|
+test "stale_token_does_not_clobber_a_newer_attach" {
+  let saved = @context.current_context()
+  let first = @context.attach(
+    @context.Context::root().with_value("mark", "first"),
+  )
+  @context.detach(first)
+  let second = @context.attach(
+    @context.Context::root().with_value("mark", "second"),
+  )
+  assert_eq(@context.current_context().value("mark"), Some("second"))
+  // Detaching the already-spent token after a newer attach must be ignored.
+  @context.detach(first)
+  assert_eq(@context.current_context().value("mark"), Some("second"))
+  @context.detach(second)
+  assert_eq(
+    @context.current_context().value("mark"),
+    saved.value("mark"),
+  )
+}
+
+///|
+test "stale_token_does_not_resurrect_an_older_context_after_nested_attach" {
+  let saved = @context.current_context()
+  let outer = @context.attach(
+    @context.Context::root().with_value("mark", "outer"),
+  )
+  let inner = @context.attach(
+    @context.Context::root().with_value("mark", "inner"),
+  )
+  @context.detach(inner)
+  assert_eq(@context.current_context().value("mark"), Some("outer"))
+  @context.detach(outer)
+  let later = @context.attach(
+    @context.Context::root().with_value("mark", "later"),
+  )
+  @context.detach(outer)
+  assert_eq(@context.current_context().value("mark"), Some("later"))
+  @context.detach(later)
+  assert_eq(
+    @context.current_context().value("mark"),
+    saved.value("mark"),
+  )
+}

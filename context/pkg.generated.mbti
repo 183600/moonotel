@@ -45,6 +45,7 @@ pub struct Context {
   baggage_map : Map[String, String]?
   baggage_list : Array[BaggageEntry]?
   clear_baggage : Bool
+  is_attach_token : Bool
   parent : Context?
 }
 pub fn Context::baggage(Self) -> Map[String, String]
