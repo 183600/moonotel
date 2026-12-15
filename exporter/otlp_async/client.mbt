@@ -709,10 +709,10 @@ fn retry_backoff_millis(attempt : Int32) -> Int32 {
 }
 
 // A response read under the configured size limit. The body is only kept for
-// HTTP 200 responses, since only 200 carries an OTLP response body. Other
-// statuses are classified from the status line and headers alone and are never
-// decoded, but every response body is still read under the limit so an
-// oversized error body cannot bypass it.
+// HTTP 200 responses, since only 200 carries an OTLP response body. Other 2xx
+// responses are successful without a body and are not read, while error
+// response bodies are still read under the limit so an oversized error body
+// cannot bypass it.
 
 ///|
 priv enum LimitedHttpResponse {

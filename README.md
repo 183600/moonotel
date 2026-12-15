@@ -978,8 +978,9 @@ before gzip compression. The async transport enforces the response limit while
 reading, after gzip decompression, so an oversized response is not buffered in
 full. Both exporters apply the limit to error responses too: an oversized
 4xx/5xx body fails as a size-limit error instead of being retried as a
-transient HTTP status. `decode_export_response` and `decode_export_response_json`
-accept the same optional `max_size` argument.
+transient HTTP status. Non-200 2xx responses succeed without a body, so they
+are neither read nor checked against the response limit. `decode_export_response`
+and `decode_export_response_json` accept the same optional `max_size` argument.
 
 ### Configuration and lifecycle
 
