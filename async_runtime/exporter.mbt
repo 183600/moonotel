@@ -161,15 +161,21 @@ fn OtlpHttpAsyncSpanExporter::enqueue(
   if spans.length() == 0 {
     return @sdk.ExportSuccess
   }
+  // Snapshot the batch before returning: callers may clear or mutate the
+  // array and its SpanData payloads before the background sender runs.
+  let owned : Array[@sdk.SpanData] = Array(capacity=spans.length())
+  for span in spans {
+    owned.push(span.copy())
+  }
   let sequence = self.accepted_batches
-  let mut accepted = self.queue.try_put((sequence, spans)) catch { _ => false }
+  let mut accepted = self.queue.try_put((sequence, owned)) catch { _ => false }
   if !accepted {
     // The queue is full: discard the oldest batch to make room, then retry
     // once.
     let discarded : (UInt64, Array[@sdk.SpanData])? = self.queue.try_get() catch {
       _ => None
     }
-    accepted = self.queue.try_put((sequence, spans)) catch { _ => false }
+    accepted = self.queue.try_put((sequence, owned)) catch { _ => false }
     match discarded {
       Some((discarded_sequence, _)) => {
         self.dropped = self.dropped + 1

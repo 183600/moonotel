@@ -1118,7 +1118,7 @@ fn snapshot_links(links : Array[SpanLink]) -> Array[SpanLink] {
 // exporter sees.
 
 ///|
-fn SpanData::copy(self : SpanData) -> SpanData {
+pub fn SpanData::copy(self : SpanData) -> SpanData {
   {
     ..self,
     span_context: @api.SpanContext::copy(self.span_context),

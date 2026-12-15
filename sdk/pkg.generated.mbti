@@ -378,6 +378,7 @@ pub(all) struct SpanData {
   scope_schema_url : String
   scope_attributes : Map[String, AttributeValue]
 }
+pub fn SpanData::copy(Self) -> Self
 
 pub(all) struct SpanEvent {
   name : String
