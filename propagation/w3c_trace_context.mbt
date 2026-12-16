@@ -556,6 +556,15 @@ pub fn parse_traceparent(value : String) -> @api.SpanContext? {
 ///|
 const TRACESTATE_INJECT_CACHE_LIMIT : Int32 = 128
 
+// Raw values longer than the normalized header limit are parsed on every
+// injection instead of being retained as cache keys. Valid `tracestate` is
+// normalized to at most `TRACESTATE_MAX_LENGTH`, so values that fit are the
+// only ones worth caching; this also bounds the memory held by oversized
+// caller-supplied values.
+
+///|
+const TRACESTATE_INJECT_CACHE_MAX_STATE_LENGTH : Int32 = TRACESTATE_MAX_LENGTH
+
 // Cached result of `parse_tracestate` keyed by the raw `tracestate` value:
 // the normalized value when it is valid, `None` when it is not. Hits do not
 // write to the cache, and eviction removes the first inserted key.
@@ -565,6 +574,9 @@ let tracestate_inject_cache : Map[String, String?] = Map([])
 
 ///|
 fn normalized_tracestate_for_inject(state : String) -> String? {
+  if state.length() > TRACESTATE_INJECT_CACHE_MAX_STATE_LENGTH {
+    return parse_tracestate(state)
+  }
   match tracestate_inject_cache.get(state) {
     Some(normalized) => normalized
     None => {
