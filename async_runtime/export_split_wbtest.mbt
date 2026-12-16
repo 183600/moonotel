@@ -230,9 +230,7 @@ async test "requeued batch stays ahead of batches behind the flush limit" {
     deferred_batch: None,
     send_finished: @cond_var.Cond(),
   }
-  let _ = queue.try_put((1UL, [split_probe_span("first")])) catch {
-    _ => false
-  }
+  let _ = queue.try_put((1UL, [split_probe_span("first")])) catch { _ => false }
   let _ = queue.try_put((2UL, [split_probe_span("second")])) catch {
     _ => false
   }
