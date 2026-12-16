@@ -132,3 +132,20 @@ test "stale_token_does_not_resurrect_an_older_context_after_nested_attach" {
   @context.detach(later)
   assert_eq(@context.current_context().value("mark"), saved.value("mark"))
 }
+
+///|
+test "out_of_order_detach_does_not_clobber_a_newer_attach" {
+  let saved = @context.current_context()
+  let outer = @context.attach(
+    @context.Context::root().with_value("mark", "outer"),
+  )
+  let inner = @context.attach(
+    @context.Context::root().with_value("mark", "inner"),
+  )
+  @context.detach(outer)
+  assert_eq(@context.current_context().value("mark"), Some("inner"))
+  @context.detach(inner)
+  assert_eq(@context.current_context().value("mark"), Some("outer"))
+  @context.detach(outer)
+  assert_eq(@context.current_context().value("mark"), saved.value("mark"))
+}

@@ -105,6 +105,18 @@ pub fn detach(previous : Context) -> Unit {
     found = found - 1
   }
   if found >= 0 {
+    let backend = pending_attachments.unsafe_get(found).2
+    // A newer attachment on the same backend is still active. Detaching this
+    // older token out of order must not restore its previous context over the
+    // newer one; keep the entry so a later in-order detach can still restore
+    // it.
+    let mut newer = found + 1
+    while newer < pending_attachments.length() {
+      if physical_equal(pending_attachments.unsafe_get(newer).2, backend) {
+        return
+      }
+      newer = newer + 1
+    }
     let (_, previous_context, backend) = pending_attachments.remove(found)
     (backend.set)(previous_context)
   } else if !previous.is_attach_token {
