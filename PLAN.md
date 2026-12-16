@@ -6,10 +6,13 @@
 
 阅读指南：
 
-- 先看第 1、2、3 节，了解范围、分层与目录职责。
-- 修改 Context、传播或 SDK 行为前，看第 4、5 节。
-- 修改导出、重试或 HTTP 埋点前，看第 6、7 节。
-- 提交前按第 8、11 节执行检查并核对文档同步项。
+| 你想做什么 | 先读 |
+| --- | --- |
+| 第一次了解项目 | 第 1、2、3 节：范围、分层与目录职责 |
+| 修改 Context、传播或 SDK 行为 | 第 4、5 节 |
+| 修改导出、重试、超时或 HTTP 埋点 | 第 6、7 节 |
+| 提交改动或发起 PR | 第 8 节的检查清单与第 11 节验收标准 |
+| 查找某个概念对应的源码 | 下方的“常见修改入口”和文末的“术语与缩写” |
 
 常见修改入口：
 
@@ -56,6 +59,7 @@
 - [9. 里程碑](#9-里程碑)
 - [10. 风险与取舍](#10-风险与取舍)
 - [11. 验收标准](#11-验收标准)
+- [12. 术语与缩写](#12-术语与缩写)
 
 ## 1. 目标与范围
 
@@ -698,3 +702,21 @@ CI 同时运行默认与 native 目标，确保 async 埋点和 exporter 不只�
 - 无 tracer、无 exporter、空批次、关闭后导出、损坏 ID 等边界情况不会 panic。
 - 默认与 native 目标均通过 `moon check` / `moon test`，hygiene 检查通过。
 - README 的环境变量、默认值与实际行为一致。
+
+## 12. 术语与缩写
+
+| 术语 | 含义 | 主要入口 |
+| --- | --- | --- |
+| Trace / Span | 一次分布式调用链及其中的一个操作 | `@sdk.Tracer`、`@sdk.SpanSdk` |
+| SpanContext | 跨进程序列化的 trace ID、span ID、flags 与 tracestate | `@api.SpanContext` |
+| Context | 进程内不可变的上下文链，携带当前 span 与 baggage | `@context.Context` |
+| Baggage | 随请求传播的键值对，可附带 W3C properties | `@context.BaggageEntry`、`@propagation.BaggageEntry` |
+| TracerProvider | 持有 resource、sampler、ID generator、limits 与 processors | `@sdk.TracerProviderSdk` |
+| Sampler | 为新 span 返回 DROP、RECORD_ONLY 或 RECORD_AND_SAMPLE | `@sdk.Sampler`、`@sdk.SamplingResult` |
+| SpanProcessor | 接收 span 生命周期回调，并决定立即或批量导出 | `@sdk.SpanProcessor` |
+| SpanExporter | 把一批 `SpanData` 编码并发送到后端 | `@sdk.SpanExporter`、`@otlp.Transport` |
+| Propagator | 在 carrier 与 `SpanContext` / baggage 之间注入和提取 | `@propagation.TextMapPropagator` |
+| Resource / Scope | 描述服务身份/部署环境，以及 instrumentation scope 元数据 | `@sdk.Resource`、`Tracer::scope_*` |
+| OTLP | OpenTelemetry Protocol；本项目实现 OTLP/HTTP 的 protobuf 与 JSON 编码 | `exporter/otlp`、`exporter/otlp_async` |
+| BSP | Batch Span Processor，即 `BatchSpanProcessor` | `@sdk.BatchSpanProcessor`、`@sdk.BatchConfig` |
+| dropped / failure 计数 | 因队列或 limits 丢弃的 span、请求失败次数等可观测计数 | `dropped_spans()`、`dropped_batches()`、`export_failures()` |

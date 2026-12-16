@@ -126,6 +126,81 @@ fn normalized_endpoint_override(endpoint : String?) -> String? {
   }
 }
 
+// Build the OTLP configuration from the environment, applying the
+// programmatic endpoint and header overrides. Programmatic headers replace
+// same-named environment headers case-insensitively but keep the other
+// environment headers.
+
+///|
+fn otlp_config_with_overrides(
+  endpoint? : String,
+  headers? : Map[String, String],
+) -> @otlp.OtlpHttpConfig {
+  let config = @otlp.OtlpHttpConfig::from_env().with_endpoint_override(
+    endpoint?=normalized_endpoint_override(endpoint),
+  )
+  match headers {
+    Some(values) => config.with_headers(values)
+    None => config
+  }
+}
+
+// Apply the optional provider overrides in the order documented by `setup`.
+// Resource detectors are merged last, so the attributes they detect override
+// the environment resource and the explicit `resource`/`resource_attributes`
+// values.
+
+///|
+fn provider_with_options(
+  provider : @sdk.TracerProviderSdk,
+  resource? : @sdk.Resource,
+  resource_attributes? : Map[String, @sdk.AttributeValue],
+  resource_detectors? : Array[&@sdk.ResourceDetector],
+  sampler? : @sdk.Sampler,
+  span_limits? : @sdk.SpanLimits,
+  id_generator? : @sdk.IdGenerator,
+) -> @sdk.TracerProviderSdk {
+  let mut provider = provider
+  match resource {
+    Some(value) => provider = provider.with_resource(value)
+    None => ()
+  }
+  match resource_attributes {
+    Some(values) => provider = provider.with_resource_attributes(values)
+    None => ()
+  }
+  match resource_detectors {
+    Some(detectors) => provider = provider.with_resource_detectors(detectors)
+    None => ()
+  }
+  match sampler {
+    Some(value) => provider = provider.with_sampler(value)
+    None => ()
+  }
+  match span_limits {
+    Some(value) => provider = provider.with_span_limits(value)
+    None => ()
+  }
+  match id_generator {
+    Some(value) => provider = provider.with_id_generator(value)
+    None => ()
+  }
+  provider
+}
+
+// Wrap a batch processor as a span processor and start its flush loop in
+// `group`.
+
+///|
+fn[G] batch_processor_with_flush_loop(
+  group : @async.TaskGroup[G],
+  processor : @sdk.BatchSpanProcessor,
+) -> &@sdk.SpanProcessor {
+  spawn_flush_loop(group, processor)
+  let span_processor : &@sdk.SpanProcessor = processor
+  span_processor
+}
+
 // The processor that feeds the async OTLP exporter. An explicit `batch`
 // configuration always selects the batch processor and its flush loop;
 // otherwise `use_batch` selects between batch (with the flush loop) and simple
@@ -140,18 +215,17 @@ fn[G] async_otlp_span_processor(
   batch? : @sdk.BatchConfig,
 ) -> &@sdk.SpanProcessor {
   match batch {
-    Some(config) => {
-      let value = @sdk.BatchSpanProcessor::with_config(exporter, config)
-      spawn_flush_loop(group, value)
-      let processor : &@sdk.SpanProcessor = value
-      processor
-    }
+    Some(config) =>
+      batch_processor_with_flush_loop(
+        group,
+        @sdk.BatchSpanProcessor::with_config(exporter, config),
+      )
     None =>
       if use_batch.unwrap_or(false) {
-        let value = @sdk.BatchSpanProcessor::from_env(exporter)
-        spawn_flush_loop(group, value)
-        let processor : &@sdk.SpanProcessor = value
-        processor
+        batch_processor_with_flush_loop(
+          group,
+          @sdk.BatchSpanProcessor::from_env(exporter),
+        )
       } else {
         let processor : &@sdk.SpanProcessor = @sdk.SimpleSpanProcessor::new(
           exporter,
@@ -210,42 +284,18 @@ pub fn[G] setup(
   batch? : @sdk.BatchConfig,
   install_global? : Bool,
 ) -> @sdk.TracerProviderSdk {
-  // A blank programmatic endpoint is treated as unset, so it neither replaces
-  // the environment endpoint nor suppresses an environment traces endpoint.
-  // Programmatic headers override same-named environment headers but do not
-  // discard the other headers configured through the environment.
-  let config = @otlp.OtlpHttpConfig::from_env().with_endpoint_override(
-    endpoint?=normalized_endpoint_override(endpoint),
+  // A blank programmatic endpoint is treated as unset, and programmatic
+  // headers are merged into the environment headers instead of replacing them.
+  let config = otlp_config_with_overrides(endpoint?, headers?)
+  let mut provider = provider_with_options(
+    @sdk.TracerProviderSdk::new(service_name?),
+    resource?,
+    resource_attributes?,
+    resource_detectors?,
+    sampler?,
+    span_limits?,
+    id_generator?,
   )
-  let config = match headers {
-    Some(values) => config.with_headers(values)
-    None => config
-  }
-  let mut provider = @sdk.TracerProviderSdk::new(service_name?)
-  match resource {
-    Some(value) => provider = provider.with_resource(value)
-    None => ()
-  }
-  match resource_attributes {
-    Some(values) => provider = provider.with_resource_attributes(values)
-    None => ()
-  }
-  match resource_detectors {
-    Some(detectors) => provider = provider.with_resource_detectors(detectors)
-    None => ()
-  }
-  match sampler {
-    Some(value) => provider = provider.with_sampler(value)
-    None => ()
-  }
-  match span_limits {
-    Some(value) => provider = provider.with_span_limits(value)
-    None => ()
-  }
-  match id_generator {
-    Some(value) => provider = provider.with_id_generator(value)
-    None => ()
-  }
   if !provider.is_disabled() {
     if @sdk.exporter_selected(exporters, "console") {
       let processor : &@sdk.SpanProcessor = @sdk.SimpleSpanProcessor::new(

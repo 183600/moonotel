@@ -2,7 +2,8 @@
 
 An OpenTelemetry **tracing MVP for MoonBit**. The library focuses on correct
 trace semantics, a compact implementation, and straightforward integration with
-`moonbitlang/async`.
+`moonbitlang/async`. It is a library, not a collector: applications create
+spans locally and ship them to any OTLP/HTTP backend.
 
 - **Trace API and SDK** – `SpanContext`, `TracerProvider`, `Tracer`, recording
   spans, attributes, events, links, status, samplers and span processors.
@@ -17,7 +18,10 @@ trace semantics, a compact implementation, and straightforward integration with
   provides a one-call `setup`.
 
 The repository and MoonBit module are both `183600/moonotel`; the entry package
-is the module root and is imported as `@moonotel`.
+is the module root and is imported as `@moonotel`. The API, context,
+propagation, SDK and synchronous OTLP encoder compile on every MoonBit target.
+The async runtime, real HTTP transport and HTTP instrumentation require
+`native` or `wasm` (not `wasm-gc`).
 
 ## Documentation map
 
@@ -27,23 +31,33 @@ is the module root and is imported as `@moonotel`.
 | `PLAN.md` | Maintainers | Architecture, design decisions, test strategy and acceptance criteria |
 | `examples/` | Everyone | End-to-end demos that can be run with `moon run` |
 
+If you are new to the project, read [Quick start](#quick-start) for the shortest
+working examples, then [Integration paths](#integration-paths) to pick the API
+that fits your application. Configuration details are collected in the
+[Configuration reference](#configuration-reference).
+
 ## Scope
 
 Moonotel implements the OpenTelemetry **tracing** signal: the Trace API and
 SDK, W3C Trace Context and Baggage, OTLP/HTTP export, and
 `moonbitlang/async/http` instrumentation. Metrics, logs, a collector, and gRPC
-export are intentionally out of scope. The API, context, propagation, SDK and
-synchronous OTLP encoder target every MoonBit target; the async runtime, real
-HTTP transport and HTTP instrumentation target native and wasm (not wasm-gc).
+export are intentionally out of scope. The split between target-independent
+and native/wasm-only packages mirrors that scope: tracing data structures and
+encoding stay portable, while networking and async scheduling live in the
+platform-specific packages listed under [Packages](#packages).
 
 ## Integration paths
 
-| Path | Best for | Entry point | You control |
+| Path | Best for | Entry point | What you configure |
 | --- | --- | --- | --- |
 | Direct SDK | Tests, custom processors, or a provider wired by hand | `@sdk.TracerProviderSdk` | Provider, processors and exporter |
 | Facade setup | A process-wide provider with environment-based defaults | `@moonotel.setup` | Transport, exporter selection and batching |
 | Async runtime | Native/wasm code that should export from a background task | `@async_runtime.setup` | Task group, exporter queue and batching |
 | HTTP instrumentation | Automatic client/server spans around `moonbitlang/async/http` | `@server.run_server` / `@client.request` | Tracer, handlers and captured headers |
+
+All paths share the same trace API, context, propagators, samplers and exporter
+configuration. They differ only in who owns the provider, who drives batching,
+and whether network I/O happens synchronously or in a background task.
 
 ## Quick start
 
@@ -79,8 +93,27 @@ async fn main raise {
 
 Both snippets assume the dependency is set up as described in
 [Install](#install) and the imports shown in
-[Getting started](#getting-started). The direct SDK path, custom processors, and
-the full configuration surface are described below.
+[Getting started](#getting-started). `@moonotel.setup` installs the provider
+process-wide by default; pass `install_global=false` when another component
+owns the global provider. The async snippet has no explicit shutdown step
+because leaving the task group flushes the exporter and shuts the provider
+down.
+
+For tests or custom wiring, skip the facade and build the provider directly:
+
+```moonbit
+let exporter = @sdk.InMemorySpanExporter::new()
+let provider = @sdk.TracerProviderSdk::new(service_name="test")
+  .with_span_processor(@sdk.SimpleSpanProcessor::new(exporter))
+provider.get_tracer("test").with_span("check", fn(span) {
+  span.set_string_attribute("case", "direct-sdk")
+})
+assert_eq(exporter.exported_spans().length(), 1)
+provider.shutdown()
+```
+
+The direct SDK path, custom processors, and the full configuration surface are
+described below.
 
 ## Contents
 
@@ -159,36 +192,37 @@ core usable on every MoonBit target and makes the network boundary explicit.
 
 The module is not yet published to the mooncakes registry, so
 `moon add 183600/moonotel` does not work at the moment. Until it is published,
-consume the module from a git checkout through a MoonBit workspace.
+consume the module from a git checkout through a MoonBit workspace:
 
-Declare the dependency in your application's `moon.mod` (the version must match
-the module's `moon.mod`):
+1. Declare the dependency in your application's `moon.mod` (the version must
+   match the module's `moon.mod`):
 
-```toml
-import {
-  "183600/moonotel@0.1.0",
-}
-```
+   ```toml
+   import {
+     "183600/moonotel@0.1.0",
+   }
+   ```
 
-Clone the repository next to your project and register both modules as
-workspace members:
+2. Clone the repository next to your project and register both modules as
+   workspace members:
 
-```bash
-git clone https://github.com/183600/moonotel.git
-moon work init                # creates moon.work; skip if it exists
-moon work use ./moonotel
-moon work use ./path/to/your-app
-```
+   ```bash
+   git clone https://github.com/183600/moonotel.git
+   moon work init                # creates moon.work; skip if it exists
+   moon work use ./moonotel
+   moon work use ./path/to/your-app
+   moon update
+   ```
 
-Add the packages you need to your own `moon.pkg`. For example, the root facade
-plus the SDK:
+3. Import the packages you need in your own `moon.pkg`. For example, the root
+   facade plus the SDK:
 
-```text
-import {
-  "183600/moonotel",
-  "183600/moonotel/sdk",
-}
-```
+   ```text
+   import {
+     "183600/moonotel",
+     "183600/moonotel/sdk",
+   }
+   ```
 
 A facade-only application needs just the root package; it re-exports the stable
 API, context, propagation, SDK and OTLP configuration surface:
@@ -198,6 +232,10 @@ import {
   "183600/moonotel",
 }
 ```
+
+If a package from this repository is not listed in your `moon.pkg`, its types
+and functions are not in scope, even when another moonotel package is already
+imported.
 
 ## Getting started
 
@@ -412,8 +450,10 @@ The `examples/` directory contains runnable end-to-end demos:
 | `demo_client` | A traced client that injects W3C context and baggage | `demo_server` running | `moon run examples/demo_client --target native` |
 | `demo_otlp` | Server plus client exporting over OTLP/HTTP from a background task | An OTLP/HTTP collector, by default on `http://localhost:4318` | `moon run examples/demo_otlp --target native` |
 
-`demo_otlp` honors `OTEL_EXPORTER_OTLP_*` when the collector is elsewhere. Each
-example's `main.mbt` documents its exact prerequisites.
+`demo_otlp` honors `OTEL_EXPORTER_OTLP_*` when the collector is elsewhere. Start
+an OTLP/HTTP receiver before running it; the OpenTelemetry Collector with an
+`otlphttp` receiver on port 4318 is one option. Each example's `main.mbt`
+documents its exact prerequisites.
 
 ## Packages
 
@@ -546,10 +586,11 @@ are driven by `tick()` or by span completion, so a quiet application should call
 (a string value plus optional W3C properties).
 `@context.with_context(ctx, fn() { ... })`, `attach` / `detach`, and
 `with_span_context` scope it. `Tracer::start_span_with_context` picks up the
-current context automatically. `attach` returns an opaque token carrying the
-previous context; detaching a token that has already been detached is a no-op
-(including after a newer `attach`), so a stale token cannot overwrite the newer
-context.
+current context automatically. `attach` returns the previous context and
+`detach` restores it; treat the returned value as an opaque restore token and
+do not inspect or modify it. Detaching a token that has already been detached
+is a no-op (including after a newer `attach`), so a stale token cannot
+overwrite the newer context.
 
 The default ambient storage is a single process-global slot, which is correct
 for synchronous single-flow code. It is not coroutine-local. Concurrent tasks
@@ -706,18 +747,25 @@ without a trustworthy `Content-Length` keeps its size unknown.
 ### Server
 
 ```moonbit
-let provider = @sdk.TracerProviderSdk::new(service_name="greeter")
-  .with_span_processor(@sdk.SimpleSpanProcessor::new(exporter))
-
-async fn main {
+async fn main raise {
+  let provider = @sdk.TracerProviderSdk::new(service_name="greeter")
+    .with_span_processor(
+      @sdk.SimpleSpanProcessor::new(@sdk.ConsoleSpanExporter::new()),
+    )
+  let tracer = provider.get_tracer("greeter")
   let addr = @socket.Addr::parse("127.0.0.1:8080")
   @server.run_server(addr, call => {
     // `call.start_span("db.query")` creates children parented to the request.
     ignore(call.set_route("/hello"))
     call.respond(200, body="hello")
-  }, tracer=provider.get_tracer("greeter"))
+  }, tracer~)
 }
 ```
+
+The server runs until it is cancelled or its accept loop fails; the example
+prints each finished span through the console exporter. Replace the exporter
+with the OTLP setup from [OTLP/HTTP export](#otlphttp-export) to ship the spans
+to a collector.
 
 `run_server` extracts the W3C context (`traceparent`, `tracestate` and
 `baggage`) from each request, starts a `Server` span with the standard HTTP
@@ -769,9 +817,23 @@ clients if the proxy does not overwrite them.
 ### Client
 
 ```moonbit
-let (get_response, get_body) = @client.get("http://127.0.0.1:8080/hello", tracer=tracer)
-let (post_response, post_body) = @client.post(url, "payload", tracer=tracer)
+let exporter = @sdk.InMemorySpanExporter::new()
+let provider = @sdk.TracerProviderSdk::new(service_name="checkout")
+  .with_span_processor(@sdk.SimpleSpanProcessor::new(exporter))
+let tracer = provider.get_tracer("checkout")
+
+let (response, body) = @client.get(
+  "http://127.0.0.1:8080/hello",
+  tracer~,
+)
+println("status: \{response.code}, body: \{body.text()}")
+provider.shutdown()
+assert_eq(exporter.exported_spans().length(), 1)
 ```
+
+The `get` / `post` / `put` / `delete` / `head` / `patch` / `options` / `trace` /
+`connect` helpers all accept the same `tracer` argument; use `request` when the
+method or body framing must be controlled explicitly.
 
 Each call starts a `Client` span, injects the current trace context and baggage
 through the global propagator, records the method, URL, resolved server
@@ -1011,13 +1073,19 @@ returns a new config, leaving the original unchanged.
 Exporters are single-use sinks. `OtlpHttpExporter` rejects every batch after
 `shutdown()` — including an empty one — with
 `ExportFailure("OTLP exporter is shut down")`; the async span exporter closes
-its queue on shutdown. Shutting a provider down drains batch processors before
-shutting their exporters down, so already-ending spans are not lost. A shutdown
-requested reentrantly while a processor is already draining is deferred until
-that drain ends; during a provider shutdown, every processor is drained before
-any exporter is closed. Once shutdown starts, no further `on_start` /
-`on_ending` / `on_end` callbacks are delivered, even when a processor triggers
-the shutdown from inside one of those callbacks.
+its queue on shutdown. A provider shutdown follows this order:
+
+1. Every batch processor is drained, so spans that were already accepted are
+   exported before any exporter is closed.
+2. Processors are shut down and close their exporters.
+3. Once shutdown starts, no further `on_start` / `on_ending` / `on_end`
+   callbacks are delivered, even when a processor triggers the shutdown from
+   inside one of those callbacks.
+
+A shutdown requested reentrantly while a processor is already draining is
+deferred until that drain ends, so a callback cannot close an exporter while
+another processor is still using it. The async exporter additionally drains
+its queue when its task group exits.
 
 The OTLP encoders validate live IDs at export time. A span whose trace ID is no
 longer exactly 16 nonzero bytes, or whose span ID is no longer exactly 8

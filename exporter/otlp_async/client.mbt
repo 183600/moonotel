@@ -28,6 +28,9 @@ fn is_retryable_status(status_code : Int32) -> Bool {
   }
 }
 
+// Smallest power-of-two map capacity that holds `entries` entries without a
+// rehash, accounting for the map's 13/16 grow threshold.
+
 ///|
 fn map_capacity_for_entries(entries : Int32) -> Int32 {
   let capacity = entries.next_power_of_two()
