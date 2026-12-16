@@ -41,3 +41,63 @@ test "flush_batch does not export after shutdown" {
   assert_eq(exporter.span_count(), 0)
   assert_eq(processor.queue_size(), 0)
 }
+
+///|
+struct ReentrantFlushBatchExporter {
+  processor : Ref[@sdk.BatchSpanProcessor?]
+  batches : Ref[Array[String]]
+  armed : Ref[Bool]
+}
+
+///|
+pub impl @sdk.SpanExporter for ReentrantFlushBatchExporter with fn export_spans(
+  self,
+  spans,
+) {
+  for data in spans {
+    self.batches.val.push(data.name)
+  }
+  if self.armed.val {
+    self.armed.val = false
+    match self.processor.val {
+      Some(processor) => {
+        processor.on_end(probe_span("nested"))
+        processor.flush_batch()
+      }
+      None => ()
+    }
+  }
+  @sdk.ExportSuccess
+}
+
+///|
+pub impl @sdk.SpanExporter for ReentrantFlushBatchExporter with fn shutdown(
+  self,
+) {
+  let _ = self
+}
+
+///|
+test "flush_batch does not reenter from an exporter callback" {
+  let exporter : ReentrantFlushBatchExporter = {
+    processor: Ref(None),
+    batches: Ref([]),
+    armed: Ref(true),
+  }
+  let processor = @sdk.BatchSpanProcessor::new(
+    exporter,
+    max_queue_size=8,
+    max_export_batch_size=4,
+    flush_interval_millis=0,
+  )
+  exporter.processor.val = Some(processor)
+  processor.on_end(probe_span("outer-0"))
+  processor.on_end(probe_span("outer-1"))
+  processor.on_end(probe_span("outer-2"))
+  processor.flush_batch()
+  assert_eq(exporter.batches.val, ["outer-0", "outer-1", "outer-2"])
+  assert_eq(processor.queue_size(), 1)
+  processor.flush_batch()
+  assert_eq(exporter.batches.val, ["outer-0", "outer-1", "outer-2", "nested"])
+  assert_eq(processor.queue_size(), 0)
+}

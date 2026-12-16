@@ -195,8 +195,12 @@ fn BatchSpanProcessor::push_span(
 pub fn BatchSpanProcessor::flush_batch(self : BatchSpanProcessor) -> Unit {
   // A shut-down processor is a sink that no longer exports, like `tick` and
   // `on_end`. `shutdown` drains the queue with the internal `flush_batch_at`
-  // before closing the exporter.
-  if self.shutdown_started() {
+  // before closing the exporter. A nested request from an exporter callback or
+  // while a flush or drain owns the queue must not reenter the exporter.
+  if self.shutdown_started() ||
+    self.draining ||
+    self.flushing ||
+    self.export_depth > 0 {
     return
   }
   self.flush_batch_at(@env.now())
