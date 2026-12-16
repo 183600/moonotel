@@ -413,9 +413,10 @@ pub fn OtlpHttpConfig::with_endpoint_override(
   self : OtlpHttpConfig,
   endpoint? : String,
 ) -> OtlpHttpConfig {
+  let copy = { ..self, headers: self.headers.copy(), }
   match non_blank_trimmed(endpoint.unwrap_or("")) {
-    Some(value) => { ..self, endpoint: value, traces_endpoint: None, }
-    None => self
+    Some(value) => { ..copy, endpoint: value, traces_endpoint: None, }
+    None => copy
   }
 }
 

@@ -40,6 +40,29 @@ test "with_endpoint_override_blank_value_keeps_the_traces_endpoint" {
 }
 
 ///|
+test "with_endpoint_override_isolates_headers_from_the_original" {
+  let config = @otlp.OtlpHttpConfig::new(
+    endpoint="http://generic:4318",
+    headers=Map([("authorization", "Bearer token")]),
+  )
+  let overridden = config.with_endpoint_override(
+    endpoint="http://override:4318",
+  )
+  overridden.headers.set("authorization", "changed")
+  overridden.headers.set("x-added-later", "1")
+  assert_eq(config.headers.get("authorization"), Some("Bearer token"))
+  assert_eq(config.headers.get("x-added-later"), None)
+  let unchanged = config.with_endpoint_override(endpoint=" ")
+  unchanged.headers.set("authorization", "changed")
+  unchanged.headers.set("x-added-later", "1")
+  assert_eq(config.headers.get("authorization"), Some("Bearer token"))
+  assert_eq(config.headers.get("x-added-later"), None)
+  config.headers.set("x-original-later", "1")
+  assert_eq(overridden.headers.get("x-original-later"), None)
+  assert_eq(unchanged.headers.get("x-original-later"), None)
+}
+
+///|
 test "effective_max_retries_normalizes_directly_assembled_configs" {
   let negative : @otlp.OtlpHttpConfig = {
     endpoint: "http://collector:4318",
