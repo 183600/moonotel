@@ -17,6 +17,11 @@ pub struct MultiSpanProcessor {
   // Guards the drain/shutdown sequence against reentry from a child processor
   // or an exporter it calls.
   draining : Ref[Bool]
+  // Whether the active drain was requested by a provider shutdown. Shared with
+  // copies because copies share the drain guard. A provider-owned drain leaves
+  // deferred shutdowns to the provider's later shutdown pass; a direct drain
+  // completes them when the drain ends.
+  provider_owned_drain : Ref[Bool]
   // Guards `force_flush` against reentry from a child processor. A nested
   // request on the same child set is a no-op; a copy only flushes children the
   // outer pass does not own.
@@ -65,6 +70,7 @@ pub fn MultiSpanProcessor::new(
     drained,
     shutdown_called: Ref(false),
     draining: Ref(false),
+    provider_owned_drain: Ref(false),
     flushing: Ref(false),
     flushing_owner: Ref(None),
     shutdown_waiters: Ref([]),
@@ -218,21 +224,23 @@ fn MultiSpanProcessor::run_shutdown_completions(
 }
 
 ///|
-pub impl SpanProcessor for MultiSpanProcessor with fn drain_before_shutdown(
-  self,
-) {
+fn MultiSpanProcessor::drain_before_shutdown_impl(
+  self : MultiSpanProcessor,
+  provider_owned : Bool,
+) -> Unit {
   // A child's drain may call `shutdown` reentrantly. Let the outer drain finish
   // first: shutting a child down while its own drain is still on the stack (and
   // before the provider has drained the remaining processors) can close an
   // exporter that another processor still needs to drain. `shutdown` is still
   // responsible for closing every child once the drain has completed.
   if self.draining.val {
+    if provider_owned && !self.shutdown_called.val {
+      self.provider_owned_drain.val = true
+    }
     return
   }
   self.draining.val = true
-  defer {
-    self.draining.val = false
-  }
+  self.provider_owned_drain.val = provider_owned
   // A copy may share the shutdown marker while still owning a child added
   // after the source was shut down. Such a child has not been drained yet, so
   // base the decision on the per-child state instead of the shared marker.
@@ -242,11 +250,35 @@ pub impl SpanProcessor for MultiSpanProcessor with fn drain_before_shutdown(
       processor.drain_before_shutdown()
     }
   }
-  // See `BatchSpanProcessor::drain_before_shutdown`: provider shutdowns that
-  // arrived during this direct drain left completion callbacks behind. Run
-  // them after clearing the drain guard so that shutdown can finish.
+  // See `BatchSpanProcessor::drain_before_shutdown_impl`: provider shutdowns
+  // that arrived during this direct drain left completion callbacks behind.
+  // Run deferred shutdown requests and completions after clearing the drain
+  // guard so that shutdown can finish, unless a provider owns the drain.
   self.draining.val = false
+  let provider_owned = self.provider_owned_drain.val
+  self.provider_owned_drain.val = false
+  if !provider_owned {
+    let waiters = self.shutdown_waiters.val
+    self.shutdown_waiters.val = []
+    for waiter in waiters {
+      waiter()
+    }
+  }
   self.run_shutdown_completions()
+}
+
+///|
+pub impl SpanProcessor for MultiSpanProcessor with fn drain_before_shutdown(
+  self,
+) {
+  self.drain_before_shutdown_impl(false)
+}
+
+///|
+pub impl SpanProcessor for MultiSpanProcessor with fn drain_before_shutdown_from_provider(
+  self,
+) {
+  self.drain_before_shutdown_impl(true)
 }
 
 ///|
@@ -328,6 +360,7 @@ pub extend MultiSpanProcessor with SpanProcessor::{
   on_start,
   force_flush,
   drain_before_shutdown,
+  drain_before_shutdown_from_provider,
   is_draining,
   set_shutdown_completion,
   shutdown,

@@ -362,7 +362,7 @@ SDK 提供 `always_on`、`always_off`、`record_only`、`trace_id_ratio_based`
 ### 5.4 Processor
 
 `SpanProcessor` 定义 `on_start`、`on_ending`、`on_end`、`shutdown`、
-`force_flush` 生命周期。`on_ending` 在 end 时间戳确定后、span 冻结前按注册顺序
+`force_flush`、`drain_before_shutdown` 生命周期。`on_ending` 在 end 时间戳确定后、span 冻结前按注册顺序
 同步调用，此时仍可修改 span；所有 `on_ending` 都先于任何 `on_end`，重入 `end`
 会被忽略，默认实现为空。
 
@@ -413,7 +413,7 @@ provider、processor 和 exporter 都可能在回调内部被再次调用，例�
 | `with_*` 修改 provider | 返回副本，不修改已共享的 provider |
 | provider 副本共享 processor | processor 的 shutdown 标记共享，副本新增的 processor 仍有独立状态 |
 | `force_flush` 重入 | 同一 processor 集只由外层执行；副本只补刷自己新增的 processor |
-| shutdown 重入 | 外层 drain 拥有队列；后到的请求在 drain 结束后执行 |
+| shutdown 重入 | 外层 drain 拥有队列；直接 drain 结束后执行后到的 shutdown；provider drain 由 provider 的后续 shutdown 关闭，避免提前关闭共享 exporter |
 | processor 正在直接 drain | provider 注册完成回调，等 drain 结束再关闭其余 processor |
 | shutdown 开始后 span 结束 | 不再向 processor 派发 `on_start` / `on_ending` / `on_end` |
 

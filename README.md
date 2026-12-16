@@ -1010,10 +1010,12 @@ Exporters are single-use sinks. `OtlpHttpExporter` rejects every batch after
 `shutdown()` — including an empty one — with
 `ExportFailure("OTLP exporter is shut down")`; the async span exporter closes
 its queue on shutdown. Shutting a provider down drains batch processors before
-shutting their exporters down, so already-ending spans are not lost. Once
-shutdown starts, no further `on_start` / `on_ending` / `on_end` callbacks are
-delivered, even when a processor triggers the shutdown from inside one of those
-callbacks.
+shutting their exporters down, so already-ending spans are not lost. A shutdown
+requested reentrantly while a processor is already draining is deferred until
+that drain ends; during a provider shutdown, every processor is drained before
+any exporter is closed. Once shutdown starts, no further `on_start` /
+`on_ending` / `on_end` callbacks are delivered, even when a processor triggers
+the shutdown from inside one of those callbacks.
 
 The OTLP encoders validate live IDs at export time. A span whose trace ID is no
 longer exactly 16 nonzero bytes, or whose span ID is no longer exactly 8

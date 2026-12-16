@@ -26,6 +26,10 @@ pub struct BatchSpanProcessor {
   mut shutdown_called : Bool
   // Guards the drain sequence against a reentrant `shutdown` from an exporter.
   mut draining : Bool
+  // Whether the active drain was requested by a provider shutdown. A
+  // provider-owned drain leaves deferred shutdowns to the provider's later
+  // shutdown pass; a direct drain completes them when the drain ends.
+  mut provider_owned_drain : Bool
   // Guards `force_flush` against reentry from an exporter. The outer request
   // owns the queue and the exporter's force-flush hook.
   mut flushing : Bool
@@ -70,6 +74,7 @@ pub fn BatchSpanProcessor::new(
     last_flush_time_millis: @env.now(),
     shutdown_called: false,
     draining: false,
+    provider_owned_drain: false,
     flushing: false,
     shutdown_pending: false,
     export_depth: 0,
@@ -367,20 +372,23 @@ fn BatchSpanProcessor::run_shutdown_completions(
 }
 
 ///|
-pub impl SpanProcessor for BatchSpanProcessor with fn drain_before_shutdown(
-  self,
-) {
+fn BatchSpanProcessor::drain_before_shutdown_impl(
+  self : BatchSpanProcessor,
+  provider_owned : Bool,
+) -> Unit {
   // An exporter may call `shutdown` reentrantly while draining. Let the outer
   // drain finish so the exporter is not closed before the provider has drained
-  // the remaining processors that may share it. The provider calls `shutdown`
-  // after every drain, which performs the actual close exactly once.
+  // the remaining processors that may share it. A provider-owned drain leaves
+  // the close to the provider's later shutdown pass; a direct drain completes
+  // the deferred shutdown once the outer drain ends.
   if self.shutdown_called || self.draining {
+    if provider_owned && self.draining && !self.shutdown_called {
+      self.provider_owned_drain = true
+    }
     return
   }
   self.draining = true
-  defer {
-    self.draining = false
-  }
+  self.provider_owned_drain = provider_owned
   if self.count > 0 {
     self.drain_queue(@env.now())
   }
@@ -390,7 +398,27 @@ pub impl SpanProcessor for BatchSpanProcessor with fn drain_before_shutdown(
   // after clearing the drain guard, so the rest of the provider's processors
   // are still shut down exactly once.
   self.draining = false
-  self.run_shutdown_completions()
+  let provider_owned = self.provider_owned_drain
+  self.provider_owned_drain = false
+  if !provider_owned && self.shutdown_pending {
+    self.shutdown()
+  } else {
+    self.run_shutdown_completions()
+  }
+}
+
+///|
+pub impl SpanProcessor for BatchSpanProcessor with fn drain_before_shutdown(
+  self,
+) {
+  self.drain_before_shutdown_impl(false)
+}
+
+///|
+pub impl SpanProcessor for BatchSpanProcessor with fn drain_before_shutdown_from_provider(
+  self,
+) {
+  self.drain_before_shutdown_impl(true)
 }
 
 ///|
@@ -408,9 +436,17 @@ pub impl SpanProcessor for BatchSpanProcessor with fn set_shutdown_completion(
 
 ///|
 pub impl SpanProcessor for BatchSpanProcessor with fn shutdown(self) {
-  if self.draining || self.shutdown_called {
+  if self.shutdown_called {
+    return
+  }
+  if self.draining {
     // A drain is in progress (and may have triggered this call through the
     // exporter). The outer drain owns the queue and will close the exporter.
+    // A direct drain runs the deferred shutdown when it finishes; a
+    // provider-owned drain leaves the close to the provider's shutdown pass.
+    if !self.provider_owned_drain {
+      self.shutdown_pending = true
+    }
     return
   }
   if self.flushing || self.export_depth > 0 {
@@ -449,6 +485,7 @@ pub extend BatchSpanProcessor with SpanProcessor::{
   on_start,
   force_flush,
   drain_before_shutdown,
+  drain_before_shutdown_from_provider,
   is_draining,
   set_shutdown_completion,
   shutdown,

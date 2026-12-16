@@ -118,6 +118,7 @@ pub extend SimpleSpanProcessor with SpanProcessor::{
   on_start,
   force_flush,
   drain_before_shutdown,
+  drain_before_shutdown_from_provider,
   is_draining,
   set_shutdown_completion,
   shutdown,

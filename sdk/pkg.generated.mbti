@@ -145,6 +145,7 @@ pub struct BatchSpanProcessor {
   mut last_flush_time_millis : UInt64
   mut shutdown_called : Bool
   mut draining : Bool
+  mut provider_owned_drain : Bool
   mut flushing : Bool
   mut shutdown_pending : Bool
   mut export_depth : Int32
@@ -153,6 +154,7 @@ pub struct BatchSpanProcessor {
   shutdown_completions : Array[() -> Unit]
 }
 pub fn BatchSpanProcessor::drain_before_shutdown(Self) -> Unit
+pub fn BatchSpanProcessor::drain_before_shutdown_from_provider(Self) -> Unit
 pub fn BatchSpanProcessor::dropped_spans(Self) -> UInt64
 pub fn BatchSpanProcessor::export_failures(Self) -> UInt64
 pub fn BatchSpanProcessor::flush_batch(Self) -> Unit
@@ -227,12 +229,14 @@ pub struct MultiSpanProcessor {
   drained : Array[@ref.Ref[Bool]]
   shutdown_called : @ref.Ref[Bool]
   draining : @ref.Ref[Bool]
+  provider_owned_drain : @ref.Ref[Bool]
   flushing : @ref.Ref[Bool]
   flushing_owner : @ref.Ref[Array[&SpanProcessor]?]
   shutdown_waiters : @ref.Ref[Array[() -> Unit]]
   shutdown_completions : @ref.Ref[Array[() -> Unit]]
 }
 pub fn MultiSpanProcessor::drain_before_shutdown(Self) -> Unit
+pub fn MultiSpanProcessor::drain_before_shutdown_from_provider(Self) -> Unit
 pub fn MultiSpanProcessor::force_flush(Self) -> Unit
 pub fn MultiSpanProcessor::is_draining(Self) -> Bool
 pub fn MultiSpanProcessor::is_shutdown(Self) -> Bool
@@ -344,6 +348,7 @@ pub struct SimpleSpanProcessor {
   mut export_failures : UInt64
 }
 pub fn SimpleSpanProcessor::drain_before_shutdown(Self) -> Unit
+pub fn SimpleSpanProcessor::drain_before_shutdown_from_provider(Self) -> Unit
 pub fn SimpleSpanProcessor::export_failures(Self) -> UInt64
 pub fn SimpleSpanProcessor::force_flush(Self) -> Unit
 pub fn SimpleSpanProcessor::is_draining(Self) -> Bool
@@ -550,6 +555,7 @@ pub(open) trait SpanProcessor {
   fn on_end(Self, SpanData) -> Unit
   fn force_flush(Self) -> Unit
   fn drain_before_shutdown(Self) -> Unit = _
+  fn drain_before_shutdown_from_provider(Self) -> Unit = _
   fn is_draining(Self) -> Bool = _
   fn set_shutdown_completion(Self, () -> Unit) -> Unit = _
   fn shutdown(Self) -> Unit

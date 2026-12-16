@@ -571,7 +571,7 @@ pub fn TracerProviderSdk::shutdown(self : TracerProviderSdk) -> Unit {
   for i, processor in self.processors {
     if !self.processor_drains[i].val {
       self.processor_drains[i].val = true
-      processor.drain_before_shutdown()
+      processor.drain_before_shutdown_from_provider()
     }
   }
   // A processor may have been in the middle of its own direct `shutdown` drain

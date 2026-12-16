@@ -64,6 +64,10 @@ pub(open) trait SpanProcessor {
   // processors that share an exporter cannot lose queued spans because an
   // earlier shutdown closed that exporter. The default is a no-op.
   fn drain_before_shutdown(Self) -> Unit = _
+  // Provider-facing drain hook. Built-in processors use it to defer reentrant
+  // shutdown requests until the provider finishes draining every sibling
+  // processor. The default forwards to `drain_before_shutdown`.
+  fn drain_before_shutdown_from_provider(Self) -> Unit = _
   // Whether this processor is currently draining its own queue. A provider
   // shutdown invoked from inside that drain must not close a shared exporter
   // while the outer drain still has spans to send. The default is false.
@@ -98,6 +102,11 @@ impl SpanProcessor with fn set_shutdown_completion(self, completion) {
 ///|
 impl SpanProcessor with fn drain_before_shutdown(self) {
   let _ = self
+}
+
+///|
+impl SpanProcessor with fn drain_before_shutdown_from_provider(self) {
+  self.drain_before_shutdown()
 }
 
 ///|
