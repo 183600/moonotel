@@ -208,3 +208,47 @@ async test "flush limit leaves later batches queued" {
     }
   }
 }
+
+///|
+async test "requeued batch stays ahead of batches behind the flush limit" {
+  let queue : @aqueue.Queue[(UInt64, Array[@sdk.SpanData])] = @aqueue.Queue(
+    kind=@aqueue.DiscardOldest(4),
+  )
+  let exporter : OtlpHttpAsyncSpanExporter = {
+    exporter: @otlp_async.OtlpHttpAsyncExporter::new(
+      @otlp.OtlpHttpConfig::new(endpoint="http://127.0.0.1:1"),
+    ),
+    queue,
+    shutdown_called: false,
+    dropped: 0,
+    failures: 0,
+    active_sends: 0,
+    accepted_batches: 3,
+    completed_batches: 0,
+    completed_prefix: 0,
+    outstanding_batches: Map([(0UL, ()), (1UL, ()), (2UL, ())]),
+    deferred_batch: None,
+    send_finished: @cond_var.Cond(),
+  }
+  let _ = queue.try_put((1UL, [split_probe_span("first")])) catch {
+    _ => false
+  }
+  let _ = queue.try_put((2UL, [split_probe_span("second")])) catch {
+    _ => false
+  }
+  exporter.drain_until(1UL)
+  match queue.try_get() {
+    Some((sequence, batch)) => {
+      assert_eq(sequence, 1UL)
+      assert_eq(batch[0].name, "first")
+    }
+    None => fail("the requeued batch must remain in the queue")
+  }
+  match queue.try_get() {
+    Some((sequence, batch)) => {
+      assert_eq(sequence, 2UL)
+      assert_eq(batch[0].name, "second")
+    }
+    None => fail("the batch behind the requeued one must remain queued")
+  }
+}

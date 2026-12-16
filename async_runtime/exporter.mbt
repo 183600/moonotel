@@ -221,9 +221,33 @@ fn OtlpHttpAsyncSpanExporter::requeue_batch(
   sequence : UInt64,
   batch : Array[@sdk.SpanData],
 ) -> Unit {
-  let requeued = self.queue.try_put((sequence, batch)) catch { _ => false }
+  let item = (sequence, batch)
+  let requeued = self.queue.try_put(item) catch { _ => false }
   if !requeued {
-    self.deferred_batch = Some((sequence, batch))
+    self.deferred_batch = Some(item)
+    return
+  }
+  // `try_put` appends to the tail, but this batch came from the head and must
+  // stay ahead of batches already queued behind the flush watermark. No task
+  // can interleave while we drain and restore the buffered entries. If a
+  // blocked reader consumed the batch directly, the queue is empty here.
+  let waiting : Array[(UInt64, Array[@sdk.SpanData])] = []
+  while true {
+    let next : (UInt64, Array[@sdk.SpanData])? = self.queue.try_get() catch {
+      _ => None
+    }
+    match next {
+      Some(value) => waiting.push(value)
+      None => break
+    }
+  }
+  let last = waiting.length() - 1
+  if last < 0 {
+    return
+  }
+  let _ = self.queue.try_put(waiting[last]) catch { _ => false }
+  for i in 0..<last {
+    let _ = self.queue.try_put(waiting[i]) catch { _ => false }
   }
 }
 
