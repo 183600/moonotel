@@ -257,7 +257,11 @@ fn MultiSpanProcessor::drain_before_shutdown_impl(
   for i, processor in self.processors {
     if !self.shutdowns[i].val && !self.drained[i].val {
       self.drained[i].val = true
-      processor.drain_before_shutdown()
+      if provider_owned {
+        processor.drain_before_shutdown_from_provider()
+      } else {
+        processor.drain_before_shutdown()
+      }
     }
   }
   // See `BatchSpanProcessor::drain_before_shutdown_impl`: provider shutdowns

@@ -29,9 +29,7 @@ pub impl @sdk.SpanExporter for MultiDrainReentryExporter with fn export_spans(
 }
 
 ///|
-pub impl @sdk.SpanExporter for MultiDrainReentryExporter with fn shutdown(
-  self,
-) {
+pub impl @sdk.SpanExporter for MultiDrainReentryExporter with fn shutdown(self) {
   let _ = self
 }
 
