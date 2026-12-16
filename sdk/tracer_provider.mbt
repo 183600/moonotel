@@ -17,11 +17,11 @@ pub struct TracerProviderSdk {
   draining : Ref[Bool]
   // Guards `force_flush` against reentry from a processor. A nested request on
   // the same processor set is a no-op; a copy only flushes processors the
-  // outer pass does not own.
+  // outer passes do not own.
   flushing : Ref[Bool]
-  // Processors currently owned by the outer `force_flush`. Shared with copies;
-  // a nested flush on a copy skips those and still reaches processors added to
-  // that copy.
+  // Union of processors owned by every active `force_flush` pass. Shared with
+  // copies; a nested flush skips all of them and still reaches processors added
+  // to the nested copy.
   flushing_owner : Ref[Array[&SpanProcessor]?]
   // Shutdown requests made by a provider copy while another copy is already
   // draining. They run after the outer shutdown has finished, so the copy's
@@ -479,6 +479,20 @@ fn processor_in_array(
 }
 
 ///|
+fn merge_processors_unique(
+  base : Array[&SpanProcessor],
+  added : Array[&SpanProcessor],
+) -> Array[&SpanProcessor] {
+  let merged = base.copy()
+  for processor in added {
+    if !processor_in_array(merged, processor) {
+      merged.push(processor)
+    }
+  }
+  merged
+}
+
+///|
 fn TracerProviderSdk::force_flush_processors(
   self : TracerProviderSdk,
   skip : Array[&SpanProcessor]?,
@@ -516,13 +530,15 @@ pub fn TracerProviderSdk::force_flush(self : TracerProviderSdk) -> Unit {
     return
   }
   // A flush on the same processor set is a no-op. A flush on a copy only owns
-  // processors the outer pass does not own, so run those instead of dropping
+  // processors the outer passes do not own, so run those instead of dropping
   // the request.
   if self.flushing.val {
     match self.flushing_owner.val {
       Some(owner) => {
         let previous = self.flushing_owner.val
-        self.flushing_owner.val = Some(self.processors)
+        self.flushing_owner.val = Some(
+          merge_processors_unique(owner, self.processors),
+        )
         defer {
           self.flushing_owner.val = previous
         }
@@ -534,7 +550,7 @@ pub fn TracerProviderSdk::force_flush(self : TracerProviderSdk) -> Unit {
   }
   self.flushing.val = true
   let previous = self.flushing_owner.val
-  self.flushing_owner.val = Some(self.processors)
+  self.flushing_owner.val = Some(self.processors.copy())
   defer {
     self.flushing_owner.val = previous
     self.flushing.val = false

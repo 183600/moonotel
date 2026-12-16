@@ -24,11 +24,11 @@ pub struct MultiSpanProcessor {
   provider_owned_drain : Ref[Bool]
   // Guards `force_flush` against reentry from a child processor. A nested
   // request on the same child set is a no-op; a copy only flushes children the
-  // outer pass does not own.
+  // outer passes do not own.
   flushing : Ref[Bool]
-  // Children currently owned by the outer `force_flush`. Shared with copies; a
-  // nested flush on a copy skips those and still reaches children added to that
-  // copy.
+  // Union of children owned by every active `force_flush` pass. Shared with
+  // copies; a nested flush skips all of them and still reaches children added
+  // to the nested copy.
   flushing_owner : Ref[Array[&SpanProcessor]?]
   // Shutdown requests made by a copy while another copy is already draining.
   // They run after the outer shutdown has finished.
@@ -190,14 +190,16 @@ pub impl SpanProcessor for MultiSpanProcessor with fn force_flush(self) {
   if self.draining.val {
     return
   }
-  // A flush on the same child set is a no-op. A flush on a copy only owns the
-  // children the outer pass does not own, so run those instead of dropping the
+  // A flush on the same child set is a no-op. A flush on a copy only owns
+  // children the outer passes do not own, so run those instead of dropping the
   // request.
   if self.flushing.val {
     match self.flushing_owner.val {
       Some(owner) => {
         let previous = self.flushing_owner.val
-        self.flushing_owner.val = Some(self.processors)
+        self.flushing_owner.val = Some(
+          merge_processors_unique(owner, self.processors),
+        )
         defer {
           self.flushing_owner.val = previous
         }
@@ -209,7 +211,7 @@ pub impl SpanProcessor for MultiSpanProcessor with fn force_flush(self) {
   }
   self.flushing.val = true
   let previous = self.flushing_owner.val
-  self.flushing_owner.val = Some(self.processors)
+  self.flushing_owner.val = Some(self.processors.copy())
   defer {
     self.flushing_owner.val = previous
     self.flushing.val = false

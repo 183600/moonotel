@@ -156,3 +156,87 @@ test "multi_processor_force_flush_is_not_reentered_by_a_child" {
   assert_eq(first.flushes.val, 1)
   assert_eq(second.flushes.val, 1)
 }
+
+///|
+test "provider_force_flush_skips_processors_active_in_nested_copies" {
+  let copy1_ref : Ref[@sdk.TracerProviderSdk?] = Ref(None)
+  let copy2_ref : Ref[@sdk.TracerProviderSdk?] = Ref(None)
+  let b_forwarded = Ref(false)
+  let c_forwarded = Ref(false)
+  let b = reentrant_flush_processor(on_flush=() => {
+    if !b_forwarded.val {
+      b_forwarded.val = true
+      match copy2_ref.val {
+        Some(copy2) => copy2.force_flush()
+        None => ()
+      }
+    }
+  })
+  let c = reentrant_flush_processor(on_flush=() => {
+    if !c_forwarded.val {
+      c_forwarded.val = true
+      match copy1_ref.val {
+        Some(copy1) => copy1.force_flush()
+        None => ()
+      }
+    }
+  })
+  let first = reentrant_flush_processor(on_flush=() => {
+    match copy1_ref.val {
+      Some(copy1) => copy1.force_flush()
+      None => ()
+    }
+  })
+  let base = @sdk.TracerProviderSdk::new(service_name="flush-nested-copies").with_span_processor(
+    first,
+  )
+  let copy1 = base.with_span_processor(b)
+  let copy2 = base.with_span_processor(c)
+  copy1_ref.val = Some(copy1)
+  copy2_ref.val = Some(copy2)
+  base.force_flush()
+  assert_eq(first.flushes.val, 1)
+  assert_eq(c.flushes.val, 1)
+  assert_eq(b.flushes.val, 1)
+}
+
+///|
+test "multi_processor_force_flush_skips_children_active_in_nested_copies" {
+  let copy1_ref : Ref[@sdk.MultiSpanProcessor?] = Ref(None)
+  let copy2_ref : Ref[@sdk.MultiSpanProcessor?] = Ref(None)
+  let b_forwarded = Ref(false)
+  let c_forwarded = Ref(false)
+  let b = reentrant_flush_processor(on_flush=() => {
+    if !b_forwarded.val {
+      b_forwarded.val = true
+      match copy2_ref.val {
+        Some(copy2) => copy2.force_flush()
+        None => ()
+      }
+    }
+  })
+  let c = reentrant_flush_processor(on_flush=() => {
+    if !c_forwarded.val {
+      c_forwarded.val = true
+      match copy1_ref.val {
+        Some(copy1) => copy1.force_flush()
+        None => ()
+      }
+    }
+  })
+  let first = reentrant_flush_processor(on_flush=() => {
+    match copy1_ref.val {
+      Some(copy1) => copy1.force_flush()
+      None => ()
+    }
+  })
+  let base = @sdk.MultiSpanProcessor::new(processors=[first])
+  let copy1 = base.with_processor(b)
+  let copy2 = base.with_processor(c)
+  copy1_ref.val = Some(copy1)
+  copy2_ref.val = Some(copy2)
+  base.force_flush()
+  assert_eq(first.flushes.val, 1)
+  assert_eq(c.flushes.val, 1)
+  assert_eq(b.flushes.val, 1)
+}
