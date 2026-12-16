@@ -66,6 +66,10 @@ async fn[X] with_attached_context(
 // when omitted) installed as the ambient context, and restores the previous
 // context when it finishes. Use this instead of `TaskGroup::spawn_bg` to
 // carry the current span and baggage into tasks that outlive the caller.
+//
+// The default context storage is process-wide, and the context is installed
+// only at task entry. Interleaved tasks that read the ambient context still
+// need explicit contexts or a task-aware backend.
 
 ///|
 pub fn[G] spawn_bg(
@@ -86,7 +90,8 @@ pub fn[G] spawn_bg(
 // Spawn a task that starts with `context` (the current context when omitted)
 // installed as the ambient context, and restores the previous context when it
 // finishes. Unlike `spawn_bg`, the returned task is joined through `group`
-// and its result can be collected with `Task::wait`.
+// and its result can be collected with `Task::wait`. The same default-storage
+// caveat as `spawn_bg` applies.
 
 ///|
 pub fn[G, X] spawn(

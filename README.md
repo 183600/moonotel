@@ -597,9 +597,11 @@ tracer.with_span("checkout", fn(_parent) {
 })
 ```
 
-For work that interleaves with other tasks, pass an explicit `Context` or use
-the context-aware spawn helpers from `@async_runtime` instead of relying on the
-default ambient slot.
+For work that interleaves with other tasks, pass an explicit `Context` instead
+of relying on the default ambient slot. The `@async_runtime` spawn helpers
+install the captured context when a task starts, but they do not make the
+default slot coroutine-local; interleaved tasks still need explicit contexts or
+a task-aware backend.
 
 To continue a trace received from another service, pass the extracted context
 explicitly:

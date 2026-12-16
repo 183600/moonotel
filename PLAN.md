@@ -290,7 +290,9 @@ Baggage 语义：
 `async_runtime` 提供 `spawn`、`spawn_bg` 和 `spawn_flush_loop`：前两者在子
 任务入口安装捕获的 `Context`，退出时恢复；后者周期性调用 batch processor 的
 `tick()`，并在任务组退出时 `force_flush()`。这套机制只覆盖通过 helper
-创建的任务，不拦截任意 `TaskGroup::spawn_bg` 调用。
+创建的任务，不拦截任意 `TaskGroup::spawn_bg` 调用。默认存储仍是进程级槽位，
+helper 不会让 ambient 上下文变成 coroutine-local；交错执行的任务如果读取
+ambient 上下文，仍需显式传递 `Context` 或安装 task-aware backend。
 
 ### 4.3 W3C Trace Context 与 Baggage
 
