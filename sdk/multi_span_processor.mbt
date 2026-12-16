@@ -106,8 +106,13 @@ pub fn MultiSpanProcessor::processor_count(self : MultiSpanProcessor) -> Int32 {
 }
 
 ///|
+fn MultiSpanProcessor::shutdown_started(self : MultiSpanProcessor) -> Bool {
+  self.shutdown_called.val || self.shutdown_waiters.val.length() > 0
+}
+
+///|
 pub fn MultiSpanProcessor::is_shutdown(self : MultiSpanProcessor) -> Bool {
-  self.shutdown_called.val
+  self.shutdown_started()
 }
 
 // Deliver a lifecycle notification to each distinct child exactly once. A
@@ -120,12 +125,12 @@ fn MultiSpanProcessor::for_each_child(
   self : MultiSpanProcessor,
   f : (&SpanProcessor) -> Unit,
 ) -> Unit {
-  if self.shutdown_called.val {
+  if self.shutdown_started() {
     return
   }
   let seen : Array[&SpanProcessor] = []
   for processor in self.processors {
-    if self.shutdown_called.val {
+    if self.shutdown_started() {
       break
     }
     if !processor_in_array(seen, processor) {

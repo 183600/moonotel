@@ -131,8 +131,13 @@ pub fn BatchSpanProcessor::flush_interval_millis(
 // Whether `shutdown` has been called.
 
 ///|
+fn BatchSpanProcessor::shutdown_started(self : BatchSpanProcessor) -> Bool {
+  self.shutdown_called || self.shutdown_pending
+}
+
+///|
 pub fn BatchSpanProcessor::is_shutdown(self : BatchSpanProcessor) -> Bool {
-  self.shutdown_called
+  self.shutdown_started()
 }
 
 // Number of spans discarded because the queue was full.
@@ -191,7 +196,7 @@ pub fn BatchSpanProcessor::flush_batch(self : BatchSpanProcessor) -> Unit {
   // A shut-down processor is a sink that no longer exports, like `tick` and
   // `on_end`. `shutdown` drains the queue with the internal `flush_batch_at`
   // before closing the exporter.
-  if self.shutdown_called {
+  if self.shutdown_started() {
     return
   }
   self.flush_batch_at(@env.now())
@@ -308,7 +313,7 @@ fn BatchSpanProcessor::flush_if_interval_elapsed(
 
 ///|
 pub fn BatchSpanProcessor::tick(self : BatchSpanProcessor) -> Unit {
-  if self.shutdown_called || self.count == 0 {
+  if self.shutdown_started() || self.count == 0 {
     return
   }
   self.flush_if_interval_elapsed()
@@ -321,7 +326,7 @@ pub impl SpanProcessor for BatchSpanProcessor with fn on_start(self, _span) {
 
 ///|
 pub impl SpanProcessor for BatchSpanProcessor with fn on_end(self, data) {
-  if self.shutdown_called {
+  if self.shutdown_started() {
     return
   }
   if !data.span_context.is_sampled() {
@@ -342,7 +347,7 @@ pub impl SpanProcessor for BatchSpanProcessor with fn force_flush(self) {
   // closed exporter or re-enter the shutdown drain. A request made while
   // another drain or flush owns the queue is also a no-op: the outer request
   // completes the queue and the exporter's force-flush hook exactly once.
-  if self.shutdown_called || self.draining || self.flushing {
+  if self.shutdown_started() || self.draining || self.flushing {
     return
   }
   self.flushing = true
@@ -444,9 +449,7 @@ pub impl SpanProcessor for BatchSpanProcessor with fn shutdown(self) {
     // exporter). The outer drain owns the queue and will close the exporter.
     // A direct drain runs the deferred shutdown when it finishes; a
     // provider-owned drain leaves the close to the provider's shutdown pass.
-    if !self.provider_owned_drain {
-      self.shutdown_pending = true
-    }
+    self.shutdown_pending = true
     return
   }
   if self.flushing || self.export_depth > 0 {

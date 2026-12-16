@@ -36,8 +36,13 @@ pub fn SimpleSpanProcessor::new(
 // Whether `shutdown` has been called.
 
 ///|
+fn SimpleSpanProcessor::shutdown_started(self : SimpleSpanProcessor) -> Bool {
+  self.shutdown_called || self.shutdown_pending
+}
+
+///|
 pub fn SimpleSpanProcessor::is_shutdown(self : SimpleSpanProcessor) -> Bool {
-  self.shutdown_called
+  self.shutdown_started()
 }
 
 // Number of export attempts that failed.
@@ -56,7 +61,7 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn on_start(self, _span) {
 
 ///|
 pub impl SpanProcessor for SimpleSpanProcessor with fn on_end(self, data) {
-  if !self.shutdown_called && data.span_context.is_sampled() {
+  if !self.shutdown_started() && data.span_context.is_sampled() {
     self.export_depth = self.export_depth + 1
     let result = self.exporter.export_span(data)
     self.export_depth = self.export_depth - 1
@@ -86,7 +91,7 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn force_flush(self) {
   // ForceFlush after shutdown is not allowed; the exporter is already closed.
   // A request made while the exporter's hook is running is a no-op so that a
   // hook that calls back into this processor cannot recurse.
-  if self.shutdown_called || self.flushing {
+  if self.shutdown_started() || self.flushing {
     return
   }
   self.flushing = true
