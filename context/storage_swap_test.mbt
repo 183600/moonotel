@@ -81,6 +81,38 @@ test "stale_token_does_not_clobber_a_newer_attach" {
 }
 
 ///|
+test "non_token_detach_restores_through_the_current_backend" {
+  let slot_a : Ref[String] = Ref("A-root")
+  let slot_b : Ref[String] = Ref("B-root")
+  let backend_a : @context.ContextStorage = {
+    current: () => @context.Context::root().with_value("backend", slot_a.val),
+    set: context => {
+      slot_a.val = match context.value("backend") {
+        Some(value) => value
+        None => "A-root"
+      }
+    },
+  }
+  let backend_b : @context.ContextStorage = {
+    current: () => @context.Context::root().with_value("backend", slot_b.val),
+    set: context => {
+      slot_b.val = match context.value("backend") {
+        Some(value) => value
+        None => "B-root"
+      }
+    },
+  }
+  let original = @context.set_context_storage(backend_a)
+  defer @context.set_context_storage(original) |> ignore
+  let _ = @context.set_context_storage(backend_b)
+  // A context that was not returned by `attach` has no captured backend, so
+  // the fallback restores through the backend that is current at `detach`.
+  @context.detach(@context.Context::root().with_value("backend", "fallback"))
+  assert_eq(slot_b.val, "fallback")
+  assert_eq(slot_a.val, "A-root")
+}
+
+///|
 test "stale_token_does_not_resurrect_an_older_context_after_nested_attach" {
   let saved = @context.current_context()
   let outer = @context.attach(
