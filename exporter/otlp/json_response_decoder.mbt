@@ -670,14 +670,18 @@ fn json_keyword_at(text : String, pos : Int32, keyword : String) -> Bool {
   true
 }
 
-// Skip any JSON value. `start` may point at leading whitespace. The depth
-// bound keeps deeply nested input from exhausting the stack.
+// Maximum number of nested arrays/objects accepted while skipping unknown
+// JSON values. The bound keeps deeply nested input from exhausting the stack.
+
+///|
+const JSON_MAX_NESTING_DEPTH : Int32 = 64
+
+// Skip any JSON value. `start` may point at leading whitespace. Containers
+// already open are counted by `depth`; opening more than
+// `JSON_MAX_NESTING_DEPTH` of them is rejected.
 
 ///|
 fn json_skip_value(text : String, start : Int32, depth : Int32) -> Int32? {
-  if depth > 64 {
-    return None
-  }
   let len = text.length()
   let pos = json_skip_ws(text, start)
   if pos >= len {
@@ -690,8 +694,14 @@ fn json_skip_value(text : String, start : Int32, depth : Int32) -> Int32? {
       None => None
     }
   } else if code == 0x7B {
+    if depth >= JSON_MAX_NESTING_DEPTH {
+      return None
+    }
     json_skip_object(text, pos, depth)
   } else if code == 0x5B {
+    if depth >= JSON_MAX_NESTING_DEPTH {
+      return None
+    }
     json_skip_array(text, pos, depth)
   } else if code == 0x74 {
     if json_keyword_at(text, pos, "true") {
