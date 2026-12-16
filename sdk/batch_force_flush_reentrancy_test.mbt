@@ -191,3 +191,79 @@ test "batch_force_flush_is_not_reentered_from_the_exporter_hook" {
   processor.force_flush()
   assert_eq(exporter.flushes.val, 1)
 }
+
+// `force_flush` requested from `export_spans` while an `on_end` export owns
+// the queue must wait for the outer export to return. Draining here would
+// recurse into the exporter, call its force-flush hook while it is still
+// exporting, and export a nested batch ahead of the next orderly flush.
+
+///|
+struct NestedForceFlushDuringExportExporter {
+  processor : Ref[&@sdk.SpanProcessor?]
+  batches : Ref[Array[String]]
+  flushes : Ref[Int32]
+  armed : Ref[Bool]
+}
+
+///|
+pub impl @sdk.SpanExporter for NestedForceFlushDuringExportExporter with fn export_spans(
+  self,
+  spans,
+) {
+  for data in spans {
+    self.batches.val.push(data.name)
+  }
+  if self.armed.val {
+    self.armed.val = false
+    match self.processor.val {
+      Some(processor) => {
+        processor.on_end(probe_span("nested"))
+        processor.force_flush()
+      }
+      None => ()
+    }
+  }
+  @sdk.ExportSuccess
+}
+
+///|
+pub impl @sdk.SpanExporter for NestedForceFlushDuringExportExporter with fn force_flush(
+  self,
+) {
+  self.flushes.val = self.flushes.val + 1
+}
+
+///|
+pub impl @sdk.SpanExporter for NestedForceFlushDuringExportExporter with fn shutdown(
+  self,
+) {
+  let _ = self
+}
+
+///|
+test "batch_force_flush_from_export_spans_waits_for_the_outer_export" {
+  let exporter : NestedForceFlushDuringExportExporter = {
+    processor: Ref(None),
+    batches: Ref([]),
+    flushes: Ref(0),
+    armed: Ref(true),
+  }
+  let processor = @sdk.BatchSpanProcessor::new(
+    exporter,
+    max_queue_size=8,
+    max_export_batch_size=2,
+    flush_interval_millis=0,
+  )
+  exporter.processor.val = Some(processor)
+  processor.on_end(probe_span("outer-0"))
+  processor.on_end(probe_span("outer-1"))
+  // The outer export call owns the queue: the nested span stays buffered and
+  // the exporter's force-flush hook is not called from inside `export_spans`.
+  assert_eq(exporter.batches.val, ["outer-0", "outer-1"])
+  assert_eq(exporter.flushes.val, 0)
+  assert_eq(processor.queue_size(), 1)
+  processor.force_flush()
+  assert_eq(exporter.batches.val, ["outer-0", "outer-1", "nested"])
+  assert_eq(exporter.flushes.val, 1)
+  assert_eq(processor.queue_size(), 0)
+}

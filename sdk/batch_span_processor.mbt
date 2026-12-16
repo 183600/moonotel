@@ -347,7 +347,12 @@ pub impl SpanProcessor for BatchSpanProcessor with fn force_flush(self) {
   // closed exporter or re-enter the shutdown drain. A request made while
   // another drain or flush owns the queue is also a no-op: the outer request
   // completes the queue and the exporter's force-flush hook exactly once.
-  if self.shutdown_started() || self.draining || self.flushing {
+  // `export_depth` covers an `on_end` export already on the stack, which does
+  // not set `flushing` because exporters may recursively end spans.
+  if self.shutdown_started() ||
+    self.draining ||
+    self.flushing ||
+    self.export_depth > 0 {
     return
   }
   self.flushing = true
