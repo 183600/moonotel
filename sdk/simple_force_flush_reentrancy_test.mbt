@@ -52,3 +52,58 @@ test "simple_force_flush_is_not_reentered_from_the_exporter_hook" {
   processor.force_flush()
   assert_eq(exporter.flushes.val, 1)
 }
+
+// A force flush requested from `export_spans` while an on-end export still
+// owns the exporter must wait for the outer export to return. Calling the
+// force-flush hook from inside `export_spans` would reenter the exporter.
+
+///|
+struct SimpleFlushDuringExportExporter {
+  processor : Ref[&@sdk.SpanProcessor?]
+  exports : Ref[Int32]
+  flushes : Ref[Int32]
+}
+
+///|
+pub impl @sdk.SpanExporter for SimpleFlushDuringExportExporter with fn export_spans(
+  self,
+  spans,
+) {
+  let _ = spans
+  self.exports.val = self.exports.val + 1
+  match self.processor.val {
+    Some(processor) => processor.force_flush()
+    None => ()
+  }
+  @sdk.ExportSuccess
+}
+
+///|
+pub impl @sdk.SpanExporter for SimpleFlushDuringExportExporter with fn force_flush(
+  self,
+) {
+  self.flushes.val = self.flushes.val + 1
+}
+
+///|
+pub impl @sdk.SpanExporter for SimpleFlushDuringExportExporter with fn shutdown(
+  self,
+) {
+  let _ = self
+}
+
+///|
+test "simple_force_flush_from_export_spans_waits_for_the_outer_export" {
+  let exporter : SimpleFlushDuringExportExporter = {
+    processor: Ref(None),
+    exports: Ref(0),
+    flushes: Ref(0),
+  }
+  let processor = @sdk.SimpleSpanProcessor::new(exporter)
+  exporter.processor.val = Some(processor)
+  processor.on_end(probe_span("outer"))
+  assert_eq(exporter.exports.val, 1)
+  assert_eq(exporter.flushes.val, 0)
+  processor.force_flush()
+  assert_eq(exporter.flushes.val, 1)
+}

@@ -106,8 +106,10 @@ fn SimpleSpanProcessor::finish_pending_shutdown(
 pub impl SpanProcessor for SimpleSpanProcessor with fn force_flush(self) {
   // ForceFlush after shutdown is not allowed; the exporter is already closed.
   // A request made while the exporter's hook is running is a no-op so that a
-  // hook that calls back into this processor cannot recurse.
-  if self.shutdown_started() || self.flushing {
+  // hook that calls back into this processor cannot recurse. The same applies
+  // while an export callback is still on the stack: calling the exporter's
+  // force-flush hook from inside `export_spans` would reenter the exporter.
+  if self.shutdown_started() || self.flushing || self.export_depth > 0 {
     return
   }
   self.flushing = true
