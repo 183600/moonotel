@@ -318,7 +318,11 @@ fn BatchSpanProcessor::flush_if_interval_elapsed(
 
 ///|
 pub fn BatchSpanProcessor::tick(self : BatchSpanProcessor) -> Unit {
-  if self.shutdown_started() || self.count == 0 {
+  if self.shutdown_started() ||
+    self.draining ||
+    self.flushing ||
+    self.export_depth > 0 ||
+    self.count == 0 {
     return
   }
   self.flush_if_interval_elapsed()
@@ -338,6 +342,9 @@ pub impl SpanProcessor for BatchSpanProcessor with fn on_end(self, data) {
     return
   }
   self.push_span(data)
+  if self.draining || self.flushing || self.export_depth > 0 {
+    return
+  }
   if self.count >= self.max_export_batch_size {
     self.flush_batch_at(@env.now())
   } else {
