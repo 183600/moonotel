@@ -14,6 +14,8 @@ pub struct SimpleSpanProcessor {
   // A shutdown requested while an exporter callback is still running. The
   // outermost callback closes the exporter after it returns.
   mut shutdown_pending : Bool
+  // Deferred provider shutdowns waiting for an in-flight callback to return.
+  shutdown_completions : Array[() -> Unit]
   mut export_failures : UInt64
 }
 
@@ -29,6 +31,7 @@ pub fn SimpleSpanProcessor::new(
     flushing: false,
     export_depth: 0,
     shutdown_pending: false,
+    shutdown_completions: [],
     export_failures: 0,
   }
 }
@@ -74,15 +77,28 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn on_end(self, data) {
 }
 
 ///|
+fn SimpleSpanProcessor::run_shutdown_completions(
+  self : SimpleSpanProcessor,
+) -> Unit {
+  let completions = self.shutdown_completions.copy()
+  self.shutdown_completions.clear()
+  for completion in completions {
+    completion()
+  }
+}
+
+///|
 fn SimpleSpanProcessor::finish_pending_shutdown(
   self : SimpleSpanProcessor,
 ) -> Unit {
-  if self.shutdown_pending &&
-    !self.shutdown_called &&
-    self.export_depth == 0 &&
-    !self.flushing {
+  if self.export_depth != 0 || self.flushing {
+    return
+  }
+  if self.shutdown_pending && !self.shutdown_called {
     self.shutdown_pending = false
     self.shutdown()
+  } else if self.shutdown_completions.length() > 0 {
+    self.run_shutdown_completions()
   }
 }
 
@@ -95,7 +111,9 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn force_flush(self) {
     return
   }
   self.flushing = true
-  self.exporter.force_flush()
+  if self.shutdown_completions.length() == 0 {
+    self.exporter.force_flush()
+  }
   self.flushing = false
   self.finish_pending_shutdown()
 }
@@ -114,6 +132,20 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn shutdown(self) {
   self.shutdown_pending = false
   self.shutdown_called = true
   self.exporter.shutdown()
+  self.run_shutdown_completions()
+}
+
+///|
+pub impl SpanProcessor for SimpleSpanProcessor with fn is_exporting(self) {
+  self.flushing || self.export_depth > 0
+}
+
+///|
+pub impl SpanProcessor for SimpleSpanProcessor with fn set_shutdown_completion(
+  self,
+  completion,
+) {
+  self.shutdown_completions.push(completion)
 }
 
 ///|
@@ -125,6 +157,7 @@ pub extend SimpleSpanProcessor with SpanProcessor::{
   drain_before_shutdown,
   drain_before_shutdown_from_provider,
   is_draining,
+  is_exporting,
   set_shutdown_completion,
   shutdown,
 }

@@ -294,11 +294,48 @@ pub impl SpanProcessor for MultiSpanProcessor with fn is_draining(self) {
 }
 
 ///|
+pub impl SpanProcessor for MultiSpanProcessor with fn is_exporting(self) {
+  for processor in self.processors {
+    if processor.is_exporting() {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn MultiSpanProcessor::arm_shutdown_completion(
+  self : MultiSpanProcessor,
+) -> Unit {
+  for i, processor in self.processors {
+    if !self.shutdowns[i].val && processor.is_exporting() {
+      let child = processor
+      child.set_shutdown_completion(() => self.finish_deferred_shutdown())
+      return
+    }
+  }
+}
+
+///|
+fn MultiSpanProcessor::finish_deferred_shutdown(
+  self : MultiSpanProcessor,
+) -> Unit {
+  for processor in self.processors {
+    if processor.is_exporting() {
+      self.arm_shutdown_completion()
+      return
+    }
+  }
+  self.run_shutdown_completions()
+}
+
+///|
 pub impl SpanProcessor for MultiSpanProcessor with fn set_shutdown_completion(
   self,
   completion,
 ) {
   self.shutdown_completions.val.push(completion)
+  self.arm_shutdown_completion()
 }
 
 ///|
@@ -308,6 +345,20 @@ pub impl SpanProcessor for MultiSpanProcessor with fn shutdown(self) {
   // outer call does not, so queue its shutdown until the outer one finishes.
   if self.draining.val {
     self.shutdown_waiters.val.push(() => self.shutdown())
+    return
+  }
+  // If an exporter callback is still on the stack, wait for it to return
+  // before draining or closing any child. Draining a sibling here would
+  // recurse into a shared exporter.
+  if self.is_exporting() {
+    self.shutdown_called.val = true
+    for i, processor in self.processors {
+      if !self.shutdowns[i].val && processor.is_exporting() {
+        let child = processor
+        child.set_shutdown_completion(() => self.shutdown())
+        return
+      }
+    }
     return
   }
   self.draining.val = true
@@ -369,6 +420,7 @@ pub extend MultiSpanProcessor with SpanProcessor::{
   drain_before_shutdown,
   drain_before_shutdown_from_provider,
   is_draining,
+  is_exporting,
   set_shutdown_completion,
   shutdown,
 }

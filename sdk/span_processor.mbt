@@ -72,6 +72,11 @@ pub(open) trait SpanProcessor {
   // shutdown invoked from inside that drain must not close a shared exporter
   // while the outer drain still has spans to send. The default is false.
   fn is_draining(Self) -> Bool = _
+  // Whether an exporter or flush callback is currently on the stack outside a
+  // drain. A provider shutdown invoked from that callback must wait until the
+  // callback returns before draining or closing any processor. The default is
+  // false.
+  fn is_exporting(Self) -> Bool = _
   // Register a callback that the processor runs after its own direct shutdown
   // drain completes. A provider shutdown that arrives while the processor is
   // draining cannot close the remaining processors yet; it installs this
@@ -89,6 +94,12 @@ impl SpanProcessor with fn on_ending(self, span) {
 
 ///|
 impl SpanProcessor with fn is_draining(self) {
+  let _ = self
+  false
+}
+
+///|
+impl SpanProcessor with fn is_exporting(self) {
   let _ = self
   false
 }

@@ -580,6 +580,16 @@ pub fn TracerProviderSdk::shutdown(self : TracerProviderSdk) -> Unit {
   // Sampler shutdown is idempotent and does not depend on processor draining,
   // so it can run before callbacks that may reenter this provider.
   self.sampler.shutdown()
+  // If a processor is inside an exporter or flush callback, defer the entire
+  // shutdown until that callback returns. Draining or closing another
+  // processor now could reenter a shared exporter or close it while the
+  // in-flight export still needs it.
+  for processor in self.processors {
+    if processor.is_exporting() {
+      processor.set_shutdown_completion(() => self.shutdown())
+      return
+    }
+  }
   // Drain every not-yet-shut-down processor before shutting any exporter down.
   // Processors may share an exporter, and a simple processor registered before
   // a batch processor would otherwise close that exporter before the batch is

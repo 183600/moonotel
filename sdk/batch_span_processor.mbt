@@ -259,13 +259,14 @@ fn BatchSpanProcessor::flush_batch_at(
 fn BatchSpanProcessor::finish_pending_shutdown(
   self : BatchSpanProcessor,
 ) -> Unit {
-  if self.shutdown_pending &&
-    !self.shutdown_called &&
-    self.export_depth == 0 &&
-    !self.flushing &&
-    !self.draining {
+  if self.export_depth != 0 || self.flushing || self.draining {
+    return
+  }
+  if self.shutdown_pending && !self.shutdown_called {
     self.shutdown_pending = false
     self.shutdown()
+  } else if self.shutdown_completions.length() > 0 {
+    self.run_shutdown_completions()
   }
 }
 
@@ -362,7 +363,9 @@ pub impl SpanProcessor for BatchSpanProcessor with fn force_flush(self) {
   // A callback from `export_spans` may have requested shutdown. Do not call
   // the exporter's force-flush hook, and close the exporter only after the
   // in-flight export call has returned.
-  if !self.shutdown_called && !self.shutdown_pending {
+  if !self.shutdown_called &&
+    !self.shutdown_pending &&
+    self.shutdown_completions.length() == 0 {
     // The queue is empty now, but the exporter may still hold work internally.
     self.exporter.force_flush()
   }
@@ -437,6 +440,11 @@ pub impl SpanProcessor for BatchSpanProcessor with fn is_draining(self) {
 }
 
 ///|
+pub impl SpanProcessor for BatchSpanProcessor with fn is_exporting(self) {
+  !self.draining && (self.flushing || self.export_depth > 0)
+}
+
+///|
 pub impl SpanProcessor for BatchSpanProcessor with fn set_shutdown_completion(
   self,
   completion,
@@ -495,6 +503,7 @@ pub extend BatchSpanProcessor with SpanProcessor::{
   drain_before_shutdown,
   drain_before_shutdown_from_provider,
   is_draining,
+  is_exporting,
   set_shutdown_completion,
   shutdown,
 }
