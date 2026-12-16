@@ -246,6 +246,9 @@ fn MultiSpanProcessor::drain_before_shutdown_impl(
     }
     return
   }
+  if self.is_exporting() {
+    return
+  }
   self.draining.val = true
   self.provider_owned_drain.val = provider_owned
   // A copy may share the shutdown marker while still owning a child added

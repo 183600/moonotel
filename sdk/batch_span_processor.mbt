@@ -411,6 +411,9 @@ fn BatchSpanProcessor::drain_before_shutdown_impl(
     }
     return
   }
+  if self.flushing || self.export_depth > 0 {
+    return
+  }
   self.draining = true
   self.provider_owned_drain = provider_owned
   if self.count > 0 {
