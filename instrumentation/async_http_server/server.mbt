@@ -2217,16 +2217,37 @@ pub async fn run_server_on(
     Some(value) => Some(value)
     None => default_tracer()
   }
-  let connection_limit : @async.Semaphore? = match max_connections {
-    Some(value) => Some(@async.Semaphore(value))
-    None => None
-  }
   // Match `@http.Server::run_forever`: connection failures (including a client
   // that disconnects after a response) are contained to that connection
   // unless the caller explicitly asks for failures to abort the server.
   let tolerate_failures = match allow_failure {
     Some(value) => value
     None => true
+  }
+  run_server_on_with_captures(
+    server,
+    handler,
+    active_tracer,
+    tolerate_failures,
+    max_connections,
+    None,
+    None,
+  )
+}
+
+///|
+async fn run_server_on_with_captures(
+  server : @http.Server,
+  handler : async (ServerCall) -> Unit,
+  active_tracer : @sdk.Tracer?,
+  tolerate_failures : Bool,
+  max_connections : Int32?,
+  request_capture : @http_header_capture.HeaderCapture?,
+  response_capture : @http_header_capture.HeaderCapture?,
+) -> Unit {
+  let connection_limit : @async.Semaphore? = match max_connections {
+    Some(value) => Some(@async.Semaphore(value))
+    None => None
   }
   defer server.close()
   @async.with_task_group() <| group => {
@@ -2244,12 +2265,14 @@ pub async fn run_server_on(
           Some(limit) => {
             defer limit.release()
             serve_connection(
-              connection, client_address, client_port, active_tracer, handler,
+              connection, client_address, client_port, active_tracer, handler, request_capture,
+              response_capture,
             )
           }
           None =>
             serve_connection(
-              connection, client_address, client_port, active_tracer, handler,
+              connection, client_address, client_port, active_tracer, handler, request_capture,
+              response_capture,
             )
         }
       }
@@ -2271,6 +2294,8 @@ async fn serve_call(
   handler : async (ServerCall) -> Unit,
   client_address : String?,
   client_port : Int32?,
+  request_capture : @http_header_capture.HeaderCapture?,
+  response_capture : @http_header_capture.HeaderCapture?,
 ) -> ServerCall {
   let parent_context = extract_context(request.headers)
   let parent = parent_context.span_context()
@@ -2314,14 +2339,23 @@ async fn serve_call(
   defer {
     match span {
       Some(server_span) => {
-        @http_header_capture.HeaderCapture::from_env(
-          @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
-        ).record_request(request.headers, server_span)
+        match request_capture {
+          Some(capture) => capture.record_request(request.headers, server_span)
+          None =>
+            @http_header_capture.HeaderCapture::from_env(
+              @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
+            ).record_request(request.headers, server_span)
+        }
         match call.pending_response_headers {
           Some(response_headers) =>
-            @http_header_capture.HeaderCapture::from_env(
-              @http_header_capture.ENV_SERVER_RESPONSE_HEADERS,
-            ).record_response(response_headers, server_span)
+            match response_capture {
+              Some(capture) =>
+                capture.record_response(response_headers, server_span)
+              None =>
+                @http_header_capture.HeaderCapture::from_env(
+                  @http_header_capture.ENV_SERVER_RESPONSE_HEADERS,
+                ).record_response(response_headers, server_span)
+            }
           None => ()
         }
       }
@@ -2393,6 +2427,8 @@ async fn serve_connection(
   client_port : Int32,
   active_tracer : @sdk.Tracer?,
   handler : async (ServerCall) -> Unit,
+  request_capture : @http_header_capture.HeaderCapture?,
+  response_capture : @http_header_capture.HeaderCapture?,
 ) -> Unit {
   for ;; {
     let request = connection.read_request()
@@ -2404,6 +2440,8 @@ async fn serve_connection(
       handler,
       Some(client_address),
       Some(client_port),
+      request_capture,
+      response_capture,
     )
     if call.connection_closed {
       break
@@ -2467,6 +2505,8 @@ pub async fn run_server_with_client_address_on(
       peer_addr.port(),
       active_tracer,
       handler,
+      None,
+      None,
     )
   })
 }
