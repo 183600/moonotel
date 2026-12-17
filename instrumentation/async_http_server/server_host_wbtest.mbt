@@ -177,8 +177,7 @@ test "record_host_attributes ignores malformed host authorities" {
       "[::1]:80:90", "[::1]:80]", "[::1]:[80]", "foo]", "example.com/path", "example.com?q=1",
       "example.com#frag", "exa\"mple.com", "exa<mple.com", "exa\\mple.com", "exa|mple.com",
       "exa%zzmple.com", "exa%2mple.com", "exa%2Gmple.com", "exa%", "exa%2", "héllo.example",
-      "例え.example", "[hello]",
-      "[::1::2]", "[1:2:3:4:5:6:7]", "[::ffff:999.1.1.1]",
+      "例え.example", "[hello]", "[::1::2]", "[1:2:3:4:5:6:7]", "[::ffff:999.1.1.1]",
     ] {
     let (span, exporter) = host_attribute_span()
     record_host_attributes(span, ows_header_map([("Host", host)]), "/")

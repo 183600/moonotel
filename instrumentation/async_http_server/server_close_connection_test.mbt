@@ -150,9 +150,7 @@ async test "close_connection before respond announces Connection: close" {
 
 ///|
 async test "close_connection during a suspended respond closes after the response" {
-  let (tracer, _) = close_connection_tracer(
-    "close-connection-during-respond",
-  )
+  let (tracer, _) = close_connection_tracer("close-connection-during-respond")
   let large_body = "x".repeat(4 * 1024 * 1024)
   @async.with_task_group() <| group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
@@ -180,9 +178,7 @@ async test "close_connection during a suspended respond closes after the respons
     let connection = @socket.Tcp::connect(
       @socket.Addr::parse("127.0.0.1:\{port}"),
     )
-    connection.write(
-      "GET /close-during-respond HTTP/1.1\r\nHost: test\r\n\r\n",
-    )
+    connection.write("GET /close-during-respond HTTP/1.1\r\nHost: test\r\n\r\n")
     @async.sleep(150)
     let response = @async.with_timeout(2000, () => connection.read_all().text())
     connection.close()
