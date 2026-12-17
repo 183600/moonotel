@@ -23,3 +23,47 @@ test "retry_loop_stops_after_reentrant_shutdown" {
   assert_eq(calls.val, 1)
   assert_true(exporter.is_shutdown())
 }
+
+///|
+test "retry_loop_rejects_success_after_reentrant_shutdown" {
+  let holder : Ref[@otlp.OtlpHttpExporter?] = Ref(None)
+  let transport : @otlp.Transport = fn(_url, _headers, _body) {
+    match holder.val {
+      Some(exporter) => exporter.shutdown()
+      None => ()
+    }
+    { status_code: 200, body: b"", }
+  }
+  let exporter = @otlp.OtlpHttpExporter::new(
+    @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318", max_retries=3),
+    transport,
+  )
+  holder.val = Some(exporter)
+  assert_eq(
+    exporter.export_spans([test_span()]),
+    @sdk.ExportFailure("OTLP exporter is shut down"),
+  )
+  assert_true(exporter.is_shutdown())
+}
+
+///|
+test "retry_loop_rejects_terminal_failure_after_reentrant_shutdown" {
+  let holder : Ref[@otlp.OtlpHttpExporter?] = Ref(None)
+  let transport : @otlp.Transport = fn(_url, _headers, _body) {
+    match holder.val {
+      Some(exporter) => exporter.shutdown()
+      None => ()
+    }
+    { status_code: 400, body: b"bad request", }
+  }
+  let exporter = @otlp.OtlpHttpExporter::new(
+    @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318", max_retries=3),
+    transport,
+  )
+  holder.val = Some(exporter)
+  assert_eq(
+    exporter.export_spans([test_span()]),
+    @sdk.ExportFailure("OTLP exporter is shut down"),
+  )
+  assert_true(exporter.is_shutdown())
+}
