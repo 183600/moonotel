@@ -383,7 +383,7 @@ fn has_invalid_authority_char(text : StringView) -> Bool {
   let mut i = 0
   while i < len {
     let code = text.unsafe_get(i).to_int()
-    if code <= 0x20 || code == 0x7F || is_forbidden_authority_char(code) {
+    if code <= 0x20 || code >= 0x7F || is_forbidden_authority_char(code) {
       return true
     }
     i = i + 1

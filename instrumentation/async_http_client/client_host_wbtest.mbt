@@ -132,6 +132,17 @@ test "split_url_host_port rejects whitespace and control characters" {
 }
 
 ///|
+test "split_url_host_port rejects raw non-ascii reg-names" {
+  for
+    host in [
+      "héllo.example", "例え.example", "example.测试", "exa\u{0080}mple.com",
+      "exa\u{00ff}mple.com:8080",
+    ] {
+    assert_eq(split_url_host_port(host, 80), None)
+  }
+}
+
+///|
 test "split_url rejects malformed reg-name percent encoding" {
   for
     url in [
@@ -149,7 +160,8 @@ test "split_url rejects authorities with whitespace or control characters" {
     url in [
       "http://exa mple.com/x", "http://user name@example.com/x", "http://example.com:80 80/x",
       "http://example.com\t/x", "http://example.com\n/x", "http://example.com\r/x",
-      "http://example.com\u{7F}/x", "//exa mple.com/x",
+      "http://example.com\u{7F}/x", "http://héllo.example/x", "//exa mple.com/x",
+      "//例え.example/x",
     ] {
     assert_eq(split_url(url), ("", -1))
   }
@@ -179,7 +191,7 @@ test "initial_client_attributes omits server attributes for invalid authorities"
       "http://exa^mple.com/x", "http://exa`mple.com/x", "http://exa{mple.com/x",
       "http://exa|mple.com/x", "http://exa}mple.com/x", "http://user\"name@example.com/x",
       "//exa\\mple.com/x", "http://exa%zzmple.com/x", "http://exa%2mple.com/x", "http://exa%2Gmple.com/x",
-      "http://exa%/x", "http://exa%2/x",
+      "http://exa%/x", "http://exa%2/x", "http://héllo.example/x", "http://例え.example/x",
     ] {
     let attributes = initial_client_attributes(url, @http.RequestMethod::Get, 0)
     assert_eq(attributes.get(@sdk.SERVER_ADDRESS), None)
