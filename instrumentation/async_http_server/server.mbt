@@ -1559,6 +1559,9 @@ pub(all) struct ServerCall {
   // Whether the connection was closed by `respond` (`Connection: close`) or
   // by `close_connection`.
   mut connection_closed : Bool
+  // Headers actually sent by the first response attempt, retained so optional
+  // response header capture can run after required error attributes.
+  priv mut pending_response_headers : @http.Headers?
 }
 
 // Upper-case HTTP method of the request.
@@ -2143,28 +2146,14 @@ pub async fn ServerCall::respond(
     }
     None => ()
   }
-  match self.span {
-    Some(span) =>
-      @http_header_capture.HeaderCapture::from_env(
-        @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
-      ).record_request(self.request.headers, span)
-    None => ()
-  }
-  match self.span {
-    Some(span) =>
-      @http_header_capture.HeaderCapture::from_env(
-        @http_header_capture.ENV_SERVER_RESPONSE_HEADERS,
-      ).record_response(
-        wire_response_headers(
-          extra_headers,
-          self.request.meth,
-          status_code,
-          body_written,
-        ),
-        span,
-      )
-    None => ()
-  }
+  self.pending_response_headers = Some(
+    wire_response_headers(
+      extra_headers,
+      self.request.meth,
+      status_code,
+      body_written,
+    ),
+  )
   self.connection.send_response(
     status_code,
     sanitize_utf16_surrogates(reason.unwrap_or(status_reason(status_code))),
@@ -2310,6 +2299,7 @@ async fn serve_call(
     path_query: Some(path_query),
     responded: false,
     connection_closed: false,
+    pending_response_headers: None,
   }
   // Install the extracted request context for the handler even when tracing
   // is disabled: the incoming parent span and baggage remain visible, and the
@@ -2322,14 +2312,20 @@ async fn serve_call(
   )
   defer @context.detach(attached)
   defer {
-    if !call.responded {
-      match span {
-        Some(server_span) =>
-          @http_header_capture.HeaderCapture::from_env(
-            @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
-          ).record_request(request.headers, server_span)
-        None => ()
+    match span {
+      Some(server_span) => {
+        @http_header_capture.HeaderCapture::from_env(
+          @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
+        ).record_request(request.headers, server_span)
+        match call.pending_response_headers {
+          Some(response_headers) =>
+            @http_header_capture.HeaderCapture::from_env(
+              @http_header_capture.ENV_SERVER_RESPONSE_HEADERS,
+            ).record_response(response_headers, server_span)
+          None => ()
+        }
       }
+      None => ()
     }
     end_span(span)
   }

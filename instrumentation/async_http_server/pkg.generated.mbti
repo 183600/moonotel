@@ -35,6 +35,7 @@ pub(all) struct ServerCall {
   mut path_query : (String, String)?
   mut responded : Bool
   mut connection_closed : Bool
+  // private fields
 }
 pub fn ServerCall::close_connection(Self) -> Unit
 pub fn ServerCall::connection_close_requested(Self) -> Bool
