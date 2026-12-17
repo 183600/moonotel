@@ -15,6 +15,7 @@ async fn captured_client_span(
   request_body? : &@io.Data,
   received_content_length? : Ref[String?],
   response_cookies? : Array[@http.Cookie],
+  response_body? : String,
 ) -> @sdk.SpanData {
   @async.with_task_group() <| group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
@@ -38,6 +39,13 @@ async fn captured_client_span(
           extra_headers=headers,
           cookies=response_cookies.unwrap_or([]),
         )
+        match response_body {
+          Some(text) => {
+            connection.write(text)
+            connection.end_response()
+          }
+          None => ()
+        }
       })
     }
     let url = "http://127.0.0.1:\{port}/capture"
@@ -320,4 +328,25 @@ async test "client header capture follows the configured environment" {
     data.attributes.get("http.response.header.set-cookie"),
     Some(@sdk.StringArrayValue(["[REDACTED]", "[REDACTED]"])),
   )
+  @env.unset_env_var(@http_header_capture.ENV_CLIENT_REQUEST_HEADERS)
+  @env.set_env_var(@http_header_capture.ENV_CLIENT_RESPONSE_HEADERS, "X-Reply")
+  @env.unset_env_var(@http_header_capture.ENV_SANITIZE_FIELDS)
+  let (tracer, exporter) = test_tracer(
+    "client-header-capture",
+    attribute_count_limit=12,
+  )
+  let data = captured_client_span(tracer, exporter, {}, response_body="hello!")
+  assert_eq(
+    data.attributes.get(@sdk.HTTP_RESPONSE_STATUS_CODE),
+    Some(@sdk.IntValue(200)),
+  )
+  assert_eq(
+    data.attributes.get(@sdk.USER_AGENT_ORIGINAL),
+    Some(@sdk.StringValue("moonbit-http-client/1.1")),
+  )
+  assert_eq(
+    data.attributes.get(@sdk.HTTP_RESPONSE_BODY_SIZE),
+    Some(@sdk.IntValue(6)),
+  )
+  assert_eq(data.attributes.get("http.response.header.x-reply"), None)
 }

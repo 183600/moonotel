@@ -1585,11 +1585,11 @@ pub async fn request(
         }
       }
       defer client.close()
-      // Record the required status and error attributes before optional
-      // header capture, so captured headers cannot consume the attribute
-      // budget reserved for the semantic conventions. A failure while reading
-      // the body (for example a truncated Content-Length) must not erase the
-      // status that was actually received.
+      // Record the required status, error and response body size attributes
+      // before optional header capture, so captured headers cannot consume the
+      // attribute budget reserved for the semantic conventions. A failure
+      // while reading the body (for example a truncated Content-Length) must
+      // not erase the status that was actually received.
       span.set_attribute(
         @sdk.HTTP_RESPONSE_STATUS_CODE,
         @sdk.IntValue(response.code.to_int64()),
@@ -1599,31 +1599,36 @@ pub async fn request(
         span.set_attribute(@sdk.ERROR_TYPE, @sdk.StringValue(status_text))
         span.set_status(@api.StatusCode::Error)
       }
+      let body_outcome = Ok(client.read_all()) catch { error => Err(error) }
+      match body_outcome {
+        Ok(response_body) => {
+          let decoded_size = response_body.binary().length()
+          if decoded_size > 0 {
+            match
+              response_body_size(
+                response.headers,
+                decoded_size,
+                auto_decompress,
+              ) {
+              Some(size) =>
+                span.set_attribute(
+                  @sdk.HTTP_RESPONSE_BODY_SIZE,
+                  @sdk.IntValue(size.to_int64()),
+                )
+              None => ()
+            }
+          }
+        }
+        Err(error) => record_request_error(span, error)
+      }
       record_wire_request(span, request_capture, wire_headers)
       @http_header_capture.HeaderCapture::from_env(
         @http_header_capture.ENV_CLIENT_RESPONSE_HEADERS,
       ).record_response_with_cookies(response.headers, response.cookies, span)
-      let body_outcome = Ok(client.read_all()) catch { error => Err(error) }
-      let response_body = match body_outcome {
-        Ok(body) => body
-        Err(error) => {
-          record_request_error(span, error)
-          raise error
-        }
+      match body_outcome {
+        Ok(response_body) => (response, response_body)
+        Err(error) => raise error
       }
-      let decoded_size = response_body.binary().length()
-      if decoded_size > 0 {
-        match
-          response_body_size(response.headers, decoded_size, auto_decompress) {
-          Some(size) =>
-            span.set_attribute(
-              @sdk.HTTP_RESPONSE_BODY_SIZE,
-              @sdk.IntValue(size.to_int64()),
-            )
-          None => ()
-        }
-      }
-      (response, response_body)
     }
   }
 }
