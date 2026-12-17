@@ -1490,7 +1490,6 @@ fn record_wire_request(
   capture : @http_header_capture.HeaderCapture,
   headers : @http.Headers,
 ) -> Unit {
-  capture.record_request(headers, span)
   match headers.get(@http.CaseInsensitiveString("user-agent")) {
     Some(value) =>
       span.set_attribute(
@@ -1499,6 +1498,7 @@ fn record_wire_request(
       )
     None => ()
   }
+  capture.record_request(headers, span)
 }
 
 // Perform a traced HTTP request. The response headers, the fully read

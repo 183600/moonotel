@@ -204,9 +204,10 @@ async test "client header capture follows the configured environment" {
     data.attributes.get("http.request.header.transfer-encoding"),
     Some(@sdk.StringArrayValue(["chunked"])),
   )
-  // A captured response header must not consume the attribute slot reserved
-  // for the required response status. The initial attributes plus
-  // `user_agent.original` occupy ten slots; limit eleven leaves one for status.
+  // A captured header must not consume an attribute slot reserved for the
+  // required response status or `user_agent.original`. The initial attributes,
+  // status and user agent occupy eleven slots; limit eleven leaves no room for
+  // optional captured headers.
   @env.unset_env_var(@http_header_capture.ENV_CLIENT_REQUEST_HEADERS)
   @env.set_env_var(@http_header_capture.ENV_CLIENT_RESPONSE_HEADERS, "X-Reply")
   let (tracer, exporter) = test_tracer(
@@ -217,6 +218,10 @@ async test "client header capture follows the configured environment" {
   assert_eq(
     data.attributes.get(@sdk.HTTP_RESPONSE_STATUS_CODE),
     Some(@sdk.IntValue(200)),
+  )
+  assert_eq(
+    data.attributes.get(@sdk.USER_AGENT_ORIGINAL),
+    Some(@sdk.StringValue("moonbit-http-client/1.1")),
   )
   assert_eq(data.attributes.get("http.response.header.x-reply"), None)
   @env.set_env_var(@http_header_capture.ENV_CLIENT_REQUEST_HEADERS, "X-Custom")
@@ -233,9 +238,32 @@ async test "client header capture follows the configured environment" {
     Some(@sdk.IntValue(200)),
   )
   assert_eq(
+    data.attributes.get(@sdk.USER_AGENT_ORIGINAL),
+    Some(@sdk.StringValue("moonbit-http-client/1.1")),
+  )
+  assert_eq(data.attributes.get("http.request.header.x-custom"), None)
+  @env.set_env_var(@http_header_capture.ENV_CLIENT_REQUEST_HEADERS, "X-Custom")
+  @env.set_env_var(@http_header_capture.ENV_CLIENT_RESPONSE_HEADERS, "X-Reply")
+  let (tracer, exporter) = test_tracer(
+    "client-header-capture",
+    attribute_count_limit=12,
+  )
+  let data = captured_client_span(tracer, exporter, {
+    "X-Custom": "request-value",
+  })
+  assert_eq(
+    data.attributes.get(@sdk.HTTP_RESPONSE_STATUS_CODE),
+    Some(@sdk.IntValue(200)),
+  )
+  assert_eq(
+    data.attributes.get(@sdk.USER_AGENT_ORIGINAL),
+    Some(@sdk.StringValue("moonbit-http-client/1.1")),
+  )
+  assert_eq(
     data.attributes.get("http.request.header.x-custom"),
     Some(@sdk.StringArrayValue(["request-value"])),
   )
+  assert_eq(data.attributes.get("http.response.header.x-reply"), None)
   let response_cookies : Array[@http.Cookie] = [
     @http.Cookie::Cookie(
       "session",
