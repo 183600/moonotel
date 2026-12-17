@@ -231,6 +231,7 @@ pub struct MultiSpanProcessor {
   drained : Array[@ref.Ref[Bool]]
   shutdown_called : @ref.Ref[Bool]
   draining : @ref.Ref[Bool]
+  completing_shutdowns : @ref.Ref[Bool]
   provider_owned_drain : @ref.Ref[Bool]
   flushing : @ref.Ref[Bool]
   flushing_owner : @ref.Ref[Array[&SpanProcessor]?]
@@ -348,6 +349,7 @@ pub struct SimpleSpanProcessor {
   mut flushing : Bool
   mut export_depth : Int32
   mut shutdown_pending : Bool
+  mut completing_shutdowns : Bool
   shutdown_completions : Array[() -> Unit]
   mut export_failures : UInt64
 }

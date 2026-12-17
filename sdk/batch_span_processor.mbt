@@ -393,10 +393,42 @@ pub impl SpanProcessor for BatchSpanProcessor with fn force_flush(self) {
 fn BatchSpanProcessor::run_shutdown_completions(
   self : BatchSpanProcessor,
 ) -> Unit {
+  if self.shutdown_completions.length() == 0 {
+    return
+  }
+  // Keep this processor marked as draining while deferred provider shutdowns
+  // run. Each provider drains its own processors before re-registering its
+  // shutdown here, so no provider can close a shared exporter before another
+  // deferred provider has had a chance to drain its processors.
   let completions = self.shutdown_completions.copy()
   self.shutdown_completions.clear()
+  let draining = self.draining
+  let provider_owned_drain = self.provider_owned_drain
+  self.draining = true
   for completion in completions {
     completion()
+  }
+  self.draining = draining
+  self.provider_owned_drain = provider_owned_drain
+  // The re-registered shutdowns now run with the drain guard cleared so they
+  // can actually finish instead of deferring again.
+  if self.shutdown_completions.length() > 0 {
+    let deferred = self.shutdown_completions.copy()
+    self.shutdown_completions.clear()
+    for completion in deferred {
+      completion()
+    }
+  }
+  // A direct shutdown request may have arrived while the processor was marked
+  // draining for the completion round. Finish it now that all providers have
+  // had a chance to drain their processors.
+  if self.shutdown_pending &&
+    !self.shutdown_called &&
+    !self.draining &&
+    !self.flushing &&
+    self.export_depth == 0 {
+    self.shutdown_pending = false
+    self.shutdown()
   }
 }
 

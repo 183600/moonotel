@@ -14,6 +14,10 @@ pub struct SimpleSpanProcessor {
   // A shutdown requested while an exporter callback is still running. The
   // outermost callback closes the exporter after it returns.
   mut shutdown_pending : Bool
+  // Set while deferred provider shutdown completions are running. Providers
+  // observe this through `is_draining` and drain all their processors before
+  // any provider closes a shared exporter.
+  mut completing_shutdowns : Bool
   // Deferred provider shutdowns waiting for an in-flight callback to return.
   shutdown_completions : Array[() -> Unit]
   mut export_failures : UInt64
@@ -31,6 +35,7 @@ pub fn SimpleSpanProcessor::new(
     flushing: false,
     export_depth: 0,
     shutdown_pending: false,
+    completing_shutdowns: false,
     shutdown_completions: [],
     export_failures: 0,
   }
@@ -80,10 +85,33 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn on_end(self, data) {
 fn SimpleSpanProcessor::run_shutdown_completions(
   self : SimpleSpanProcessor,
 ) -> Unit {
+  if self.shutdown_completions.length() == 0 {
+    return
+  }
+  // Keep the processor marked as draining while the first round of deferred
+  // provider shutdowns runs. Each provider drains its own processors and then
+  // re-registers its shutdown instead of closing a shared exporter while
+  // another provider still has processors to drain.
   let completions = self.shutdown_completions.copy()
   self.shutdown_completions.clear()
+  self.completing_shutdowns = true
   for completion in completions {
     completion()
+  }
+  self.completing_shutdowns = false
+  if self.shutdown_completions.length() > 0 {
+    let deferred = self.shutdown_completions.copy()
+    self.shutdown_completions.clear()
+    for completion in deferred {
+      completion()
+    }
+  }
+  if self.shutdown_pending &&
+    !self.shutdown_called &&
+    !self.flushing &&
+    self.export_depth == 0 {
+    self.shutdown_pending = false
+    self.shutdown()
   }
 }
 
@@ -91,7 +119,7 @@ fn SimpleSpanProcessor::run_shutdown_completions(
 fn SimpleSpanProcessor::finish_pending_shutdown(
   self : SimpleSpanProcessor,
 ) -> Unit {
-  if self.export_depth != 0 || self.flushing {
+  if self.export_depth != 0 || self.flushing || self.completing_shutdowns {
     return
   }
   if self.shutdown_pending && !self.shutdown_called {
@@ -109,7 +137,10 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn force_flush(self) {
   // hook that calls back into this processor cannot recurse. The same applies
   // while an export callback is still on the stack: calling the exporter's
   // force-flush hook from inside `export_spans` would reenter the exporter.
-  if self.shutdown_started() || self.flushing || self.export_depth > 0 {
+  if self.shutdown_started() ||
+    self.flushing ||
+    self.completing_shutdowns ||
+    self.export_depth > 0 {
     return
   }
   self.flushing = true
@@ -125,7 +156,7 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn shutdown(self) {
   if self.shutdown_called {
     return
   }
-  if self.flushing || self.export_depth > 0 {
+  if self.flushing || self.completing_shutdowns || self.export_depth > 0 {
     // An exporter callback is still on the stack. The outermost callback owns
     // the exporter and closes it after the callback returns.
     self.shutdown_pending = true
@@ -135,6 +166,11 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn shutdown(self) {
   self.shutdown_called = true
   self.exporter.shutdown()
   self.run_shutdown_completions()
+}
+
+///|
+pub impl SpanProcessor for SimpleSpanProcessor with fn is_draining(self) {
+  self.completing_shutdowns
 }
 
 ///|
