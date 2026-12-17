@@ -813,7 +813,7 @@ fn split_host_authority(
   let mut i = 0
   while i < authority_len {
     let code = authority.unsafe_get(i).to_int()
-    if code <= 0x20 || code == 0x7F || is_forbidden_authority_char(code) {
+    if code <= 0x20 || code >= 0x7F || is_forbidden_authority_char(code) {
       return None
     }
     i = i + 1
