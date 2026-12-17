@@ -148,6 +148,7 @@ pub struct BatchSpanProcessor {
   mut provider_owned_drain : Bool
   mut flushing : Bool
   mut shutdown_pending : Bool
+  mut exporter_closed : Bool
   mut export_depth : Int32
   mut dropped_spans : UInt64
   mut export_failures : UInt64

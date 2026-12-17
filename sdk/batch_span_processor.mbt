@@ -37,6 +37,10 @@ pub struct BatchSpanProcessor {
   // outermost callback closes the exporter after its in-flight export call
   // returns.
   mut shutdown_pending : Bool
+  // Whether the underlying exporter has been closed. A direct shutdown can
+  // defer the close until a provider completion has drained sibling
+  // processors that share the exporter.
+  mut exporter_closed : Bool
   // Number of `export_spans` calls currently on the stack. An exporter may
   // end a span from `export_spans`, which recursively flushes the queue.
   mut export_depth : Int32
@@ -77,6 +81,7 @@ pub fn BatchSpanProcessor::new(
     provider_owned_drain: false,
     flushing: false,
     shutdown_pending: false,
+    exporter_closed: false,
     export_depth: 0,
     dropped_spans: 0,
     export_failures: 0,
@@ -455,7 +460,7 @@ pub impl SpanProcessor for BatchSpanProcessor with fn is_draining(self) {
 
 ///|
 pub impl SpanProcessor for BatchSpanProcessor with fn is_exporting(self) {
-  !self.draining && (self.flushing || self.export_depth > 0)
+  self.flushing || self.export_depth > 0
 }
 
 ///|
@@ -467,8 +472,19 @@ pub impl SpanProcessor for BatchSpanProcessor with fn set_shutdown_completion(
 }
 
 ///|
+fn BatchSpanProcessor::shutdown_exporter(self : BatchSpanProcessor) -> Unit {
+  if !self.exporter_closed {
+    self.exporter_closed = true
+    self.exporter.shutdown()
+  }
+}
+
+///|
 pub impl SpanProcessor for BatchSpanProcessor with fn shutdown(self) {
   if self.shutdown_called {
+    if !self.draining && !self.flushing && self.export_depth == 0 {
+      self.shutdown_exporter()
+    }
     return
   }
   if self.draining {
@@ -499,12 +515,14 @@ pub impl SpanProcessor for BatchSpanProcessor with fn shutdown(self) {
   if self.count > 0 {
     self.drain_queue(@env.now())
   }
-  self.exporter.shutdown()
-  // A provider shutdown that arrived during the drain installed a callback
-  // to finish closing the other processors. Run them only after this drain
-  // and exporter close are complete, and clear them first to keep the
-  // callbacks idempotent.
   self.draining = false
+  // A provider shutdown that arrived during an in-flight export deferred
+  // draining its other processors until the export callback returned. Let it
+  // finish before closing an exporter those processors may share.
+  if self.shutdown_completions.length() > 0 {
+    self.run_shutdown_completions()
+  }
+  self.shutdown_exporter()
   self.run_shutdown_completions()
 }
 
