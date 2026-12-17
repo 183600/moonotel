@@ -45,6 +45,27 @@ test "tracestate_exactly_512_characters_is_preserved" {
 }
 
 ///|
+test "tracestate_truncation_drops_every_entry_longer_than_128" {
+  let header = length_limit_join([
+    length_limit_entry("k0", 126),
+    length_limit_entry("s", 1),
+    length_limit_entry("k1", 126),
+    length_limit_entry("k2", 126),
+    length_limit_entry("k3", 126),
+  ])
+  assert_eq(header.length(), 523)
+  let state = @propagation.Tracestate::parse(header).unwrap()
+  assert_eq(state.length(), 1)
+  assert_eq(state.get("s"), Some("v"))
+  assert_eq(state.get("k0"), None)
+  assert_eq(state.get("k1"), None)
+  assert_eq(state.get("k2"), None)
+  assert_eq(state.get("k3"), None)
+  assert_eq(state.to_header(), "s=v")
+  assert_eq(@propagation.parse_tracestate(header), Some("s=v"))
+}
+
+///|
 test "tracestate_parse_drops_a_trailing_entry_when_over_512" {
   let header = length_limit_join([
     length_limit_entry("k0", 97),

@@ -90,9 +90,9 @@ fn truncate_tracestate_members(
   let count = members.length()
   let dropped = FixedArray::make(count, false)
   let mut remaining = count
-  // Pass one: entries longer than 128 characters, from the end.
+  // Pass one: every entry longer than 128 characters, from the end.
   let mut i = count - 1
-  while i >= 0 && total > TRACESTATE_MAX_LENGTH {
+  while i >= 0 {
     let entry_length = tracestate_member_length(members[i])
     if entry_length > TRACESTATE_LARGE_MEMBER_LENGTH {
       dropped[i] = true
