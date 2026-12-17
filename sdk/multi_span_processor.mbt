@@ -314,8 +314,8 @@ pub impl SpanProcessor for MultiSpanProcessor with fn is_exporting(self) {
 fn MultiSpanProcessor::arm_shutdown_completion(
   self : MultiSpanProcessor,
 ) -> Unit {
-  for i, processor in self.processors {
-    if !self.shutdowns[i].val && processor.is_exporting() {
+  for processor in self.processors {
+    if processor.is_exporting() {
       let child = processor
       child.set_shutdown_completion(() => self.finish_deferred_shutdown())
       return
@@ -359,8 +359,8 @@ pub impl SpanProcessor for MultiSpanProcessor with fn shutdown(self) {
   // recurse into a shared exporter.
   if self.is_exporting() {
     self.shutdown_called.val = true
-    for i, processor in self.processors {
-      if !self.shutdowns[i].val && processor.is_exporting() {
+    for processor in self.processors {
+      if processor.is_exporting() {
         let child = processor
         child.set_shutdown_completion(() => self.shutdown())
         return
@@ -416,6 +416,7 @@ pub impl SpanProcessor for MultiSpanProcessor with fn shutdown(self) {
       processor.shutdown()
     }
   }
+  self.run_shutdown_completions()
 }
 
 ///|
