@@ -1556,6 +1556,10 @@ pub(all) struct ServerCall {
   mut path_query : (String, String)?
   // Whether `respond` has completely sent a response for this request.
   mut responded : Bool
+  // Whether a response attempt has started. Set before the first await so a
+  // concurrent `respond` cannot interleave a second response head or replace
+  // the first attempt's span status and captured headers.
+  priv mut responding : Bool
   // Whether the connection was closed by `respond` (`Connection: close`) or
   // by `close_connection`.
   mut connection_closed : Bool
@@ -2031,8 +2035,7 @@ fn wire_response_headers(
 // status to `Error`. The body, when present, is written before the response
 // is ended. When the request carried `Connection: close`, the connection is
 // closed after the response, as required by HTTP/1.1. A request has exactly
-// one final response, so calls after the first successful `respond` are
-// ignored.
+// one final response, so calls after the first `respond` starts are ignored.
 
 ///|
 pub async fn ServerCall::respond(
@@ -2042,13 +2045,15 @@ pub async fn ServerCall::respond(
   body? : String,
   headers? : Map[String, String],
 ) -> Unit {
-  // A request has exactly one final response. A second `respond` must not put
-  // another response head on the wire, where it would be read as the response
-  // to the next request on a keep-alive connection. Keep the first response
-  // (and the span attributes it recorded) instead of corrupting the stream.
-  if self.responded {
+  // A request has exactly one final response. A second `respond`, including
+  // one that runs while the first is suspended on I/O, must not put another
+  // response head on the wire, where it would be read as the response to the
+  // next request on a keep-alive connection. Keep the first response (and the
+  // span attributes it recorded) instead of corrupting the stream.
+  if self.responded || self.responding {
     return
   }
+  self.responding = true
   let extra_headers : @http.Headers = match headers {
     Some(values) =>
       Map([], capacity=map_capacity_for_entries(values.length() + 1))
@@ -2323,6 +2328,7 @@ async fn serve_call(
     tracer: active_tracer,
     path_query: Some(path_query),
     responded: false,
+    responding: false,
     connection_closed: false,
     pending_response_headers: None,
   }
