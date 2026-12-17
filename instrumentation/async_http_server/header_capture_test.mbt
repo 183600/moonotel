@@ -187,4 +187,24 @@ async test "server header capture follows the configured environment" {
   )
   assert_eq(data.attributes.get("http.request.header.x-custom"), None)
   assert_eq(data.attributes.get("http.response.header.x-reply"), None)
+  // The response body size is also reserved before optional header capture.
+  // The initial attributes plus status occupy fourteen slots; limit fifteen
+  // leaves one for the response body size rather than a captured header.
+  let (tracer, exporter) = header_capture_tracer(attribute_count_limit=15)
+  let data = captured_server_span(
+    tracer,
+    exporter,
+    { "X-Custom": "request-value" },
+    { "X-Reply": "captured" },
+  )
+  assert_eq(
+    data.attributes.get(@sdk.HTTP_RESPONSE_STATUS_CODE),
+    Some(@sdk.IntValue(200)),
+  )
+  assert_eq(
+    data.attributes.get(@sdk.HTTP_RESPONSE_BODY_SIZE),
+    Some(@sdk.IntValue(2)),
+  )
+  assert_eq(data.attributes.get("http.request.header.x-custom"), None)
+  assert_eq(data.attributes.get("http.response.header.x-reply"), None)
 }

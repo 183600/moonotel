@@ -2118,11 +2118,11 @@ pub async fn ServerCall::respond(
     // describes the response that is actually sent.
     extra_headers.set(@http.CaseInsensitiveString("content-length"), "0")
   }
-  // Record the required status and error attributes before optional header
-  // capture, so captured headers cannot consume the attribute budget reserved
-  // for the semantic conventions. Record them before sending as well: a client
-  // may disconnect during the write, and the status the server attempted to
-  // send must survive that failure.
+  // Record the required status, error and response body size attributes before
+  // optional header capture, so captured headers cannot consume the attribute
+  // budget reserved for the semantic conventions. Record them before sending
+  // as well: a client may disconnect during the write, and the status the
+  // server attempted to send must survive that failure.
   match self.span {
     Some(span) => {
       span.set_attribute(
@@ -2133,6 +2133,12 @@ pub async fn ServerCall::respond(
         let status_text = status_code.to_string()
         span.set_attribute(@sdk.ERROR_TYPE, @sdk.StringValue(status_text))
         span.set_status(@api.StatusCode::Error)
+      }
+      if body_allowed && response_content_length > 0L {
+        span.set_attribute(
+          @sdk.HTTP_RESPONSE_BODY_SIZE,
+          @sdk.IntValue(response_content_length),
+        )
       }
     }
     None => ()
@@ -2171,16 +2177,6 @@ pub async fn ServerCall::respond(
         // substitute U+FFFD instead of aborting the connection task.
         let response_body = sanitize_utf16_surrogates(text)
         self.connection.write(response_body)
-        if response_content_length > 0L {
-          match self.span {
-            Some(span) =>
-              span.set_attribute(
-                @sdk.HTTP_RESPONSE_BODY_SIZE,
-                @sdk.IntValue(response_content_length),
-              )
-            None => ()
-          }
-        }
       }
     None => ()
   }
