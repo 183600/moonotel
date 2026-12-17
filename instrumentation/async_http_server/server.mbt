@@ -2176,7 +2176,7 @@ pub async fn ServerCall::respond(
   }
   self.connection.end_response()
   self.responded = true
-  if close_after_response {
+  if close_after_response || self.connection_closed {
     self.connection.close()
     self.connection_closed = true
   }

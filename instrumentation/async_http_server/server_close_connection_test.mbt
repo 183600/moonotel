@@ -147,3 +147,46 @@ async test "close_connection before respond announces Connection: close" {
     assert_true(response.contains("closing"))
   }
 }
+
+///|
+async test "close_connection during a suspended respond closes after the response" {
+  let (tracer, _) = close_connection_tracer(
+    "close-connection-during-respond",
+  )
+  let large_body = "x".repeat(4 * 1024 * 1024)
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg(no_wait=true) <| () => {
+      @async_http_server.run_server_on(
+        server,
+        call => {
+          @async.with_task_group() <| handler_group => {
+            handler_group.spawn_bg() <| () => {
+              call.respond(200, body=large_body)
+            }
+            // Let the response fill the socket buffer and suspend before
+            // requesting the connection close.
+            @async.sleep(50)
+            call.close_connection()
+            // Keep the handler alive so the response task, not handler return,
+            // must close the socket after the body is written.
+            @async.sleep(1000)
+          }
+        },
+        tracer~,
+      )
+    }
+    let connection = @socket.Tcp::connect(
+      @socket.Addr::parse("127.0.0.1:\{port}"),
+    )
+    connection.write(
+      "GET /close-during-respond HTTP/1.1\r\nHost: test\r\n\r\n",
+    )
+    @async.sleep(150)
+    let response = @async.with_timeout(2000, () => connection.read_all().text())
+    connection.close()
+    assert_true(response.contains("200 OK"))
+    assert_true(response.length() > large_body.length())
+  }
+}
