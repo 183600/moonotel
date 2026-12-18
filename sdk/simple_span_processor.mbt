@@ -122,11 +122,11 @@ fn SimpleSpanProcessor::finish_pending_shutdown(
   if self.export_depth != 0 || self.flushing || self.completing_shutdowns {
     return
   }
-  if self.shutdown_pending && !self.shutdown_called {
+  if self.shutdown_completions.length() > 0 {
+    self.run_shutdown_completions()
+  } else if self.shutdown_pending && !self.shutdown_called {
     self.shutdown_pending = false
     self.shutdown()
-  } else if self.shutdown_completions.length() > 0 {
-    self.run_shutdown_completions()
   }
 }
 
