@@ -304,6 +304,15 @@ fn json_parse_decimal_int64(value : String) -> Int64? {
   }
 }
 
+// Largest exponent magnitude worth accumulating. A response string is indexed
+// with `Int32`, so its fractional part has fewer than 2^31 digits; a larger
+// exponent magnitude cannot be cancelled by fractional digits and cannot
+// denote an int64 whole number (unless the significand is zero, which is
+// handled before this limit is consulted).
+
+///|
+const JSON_MAX_INTEGER_EXPONENT : Int64 = 4294967295L
+
 ///|
 fn json_normalize_numeric_int64(token : String) -> String? {
   let len = token.length()
@@ -377,10 +386,11 @@ fn json_normalize_numeric_int64(token : String) -> String? {
         if code < 0x30 || code > 0x39 {
           break
         }
-        if value < 1000000L {
-          value = value * 10L + (code - 0x30).to_int64()
-        } else {
+        let digit = (code - 0x30).to_int64()
+        if value > (JSON_MAX_INTEGER_EXPONENT - digit) / 10L {
           exponent_overflow = true
+        } else {
+          value = value * 10L + digit
         }
         pos = pos + 1
       }

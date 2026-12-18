@@ -61,3 +61,14 @@ test "json_decode_rejects_fractional_or_overflowing_normalized_forms" {
     )
   }
 }
+
+///|
+test "json_decode_accepts_large_cancelling_exponent" {
+  let zeros = "0".repeat(1_000_000)
+  let message = normalized_number_failure_message(
+    decode_normalized_number_body(
+      "{\"partialSuccess\":{\"rejectedSpans\":0." + zeros + "1e1000001}}",
+    ),
+  )
+  assert_true(message.contains("rejected 1 span(s)"))
+}
