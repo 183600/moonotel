@@ -284,6 +284,7 @@ fn MultiSpanProcessor::drain_before_shutdown_impl(
   if self.is_exporting() {
     return
   }
+  let started_by_provider = provider_owned
   self.draining.val = true
   self.provider_owned_drain.val = provider_owned
   // A copy may share the shutdown marker while still owning a child added
@@ -302,14 +303,16 @@ fn MultiSpanProcessor::drain_before_shutdown_impl(
   // See `BatchSpanProcessor::drain_before_shutdown_impl`: provider shutdowns
   // that arrived during this direct drain left completion callbacks behind.
   // Run deferred shutdown requests and completions after clearing the drain
-  // guard so that shutdown can finish, unless a provider owns the drain.
+  // guard so that shutdown can finish. A provider-owned drain leaves them for
+  // the provider's shutdown pass after its remaining processors are drained,
+  // so no completion can close an exporter they still need.
   self.draining.val = false
-  let provider_owned = self.provider_owned_drain.val
+  let provider_owned_now = self.provider_owned_drain.val
   self.provider_owned_drain.val = false
-  if self.completing_shutdowns.val {
+  if self.completing_shutdowns.val || started_by_provider {
     return
   }
-  if !provider_owned {
+  if !provider_owned_now {
     let waiters = self.shutdown_waiters.val
     self.shutdown_waiters.val = []
     for waiter in waiters {

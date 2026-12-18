@@ -451,6 +451,7 @@ fn BatchSpanProcessor::drain_before_shutdown_impl(
   if self.flushing || self.export_depth > 0 {
     return
   }
+  let started_by_provider = provider_owned
   self.draining = true
   self.provider_owned_drain = provider_owned
   if self.count > 0 {
@@ -460,11 +461,16 @@ fn BatchSpanProcessor::drain_before_shutdown_impl(
   // queue. It installed a completion callback because it could not close the
   // processor (or a shared exporter) until the drain finished. Run it now,
   // after clearing the drain guard, so the rest of the provider's processors
-  // are still shut down exactly once.
+  // are still shut down exactly once. When a provider owns this drain, it
+  // must first drain its other processors before any completion can close a
+  // shared exporter.
   self.draining = false
-  let provider_owned = self.provider_owned_drain
+  let provider_owned_now = self.provider_owned_drain
   self.provider_owned_drain = false
-  if !provider_owned && self.shutdown_pending {
+  if started_by_provider {
+    return
+  }
+  if !provider_owned_now && self.shutdown_pending {
     self.shutdown()
   } else {
     self.run_shutdown_completions()
