@@ -742,7 +742,10 @@ when the size is known and non-zero. The server records the declared
 unreliable) and the UTF-8 length of the response body it writes. The client
 records the size of the in-memory request body it sends and the response size
 implied by the response framing; an automatically decompressed response
-without a trustworthy `Content-Length` keeps its size unknown.
+without a trustworthy `Content-Length` keeps its size unknown. For a `HEAD`
+response, which carries no payload, the client uses a valid `Content-Length`
+header as the size of the representation, as recommended by the semantic
+conventions.
 
 ### Server
 

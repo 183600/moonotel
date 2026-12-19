@@ -1157,6 +1157,37 @@ fn response_body_size(
   Some(declared.unwrap_or(body_size))
 }
 
+// Choose the `http.response.body.size` recorded for a completed response. A
+// HEAD response has no payload, but the HTTP semantic conventions define its
+// body size as the `Content-Length` header, which describes the representation
+// a GET would return. Other methods keep the known non-zero body size.
+
+///|
+fn response_body_size_for_request(
+  request_method : @http.RequestMethod,
+  headers : @http.Headers,
+  body_size : Int32,
+  auto_decompress : Bool,
+) -> Int32? {
+  let size = match request_method {
+    Head =>
+      match headers.get(@http.CaseInsensitiveString("content-length")) {
+        Some(value) => declared_response_body_size(value)
+        None => None
+      }
+    _ =>
+      if body_size > 0 {
+        response_body_size(headers, body_size, auto_decompress)
+      } else {
+        None
+      }
+  }
+  match size {
+    Some(size) if size > 0 => Some(size)
+    _ => None
+  }
+}
+
 // Reconstruct the request headers that the async HTTP transport writes. The
 // transport filters invalid names, strips CR/LF from values, writes a usable
 // `Content-Length`, drops `Transfer-Encoding` and adds `Accept-Encoding` and
@@ -1603,20 +1634,19 @@ pub async fn request(
       match body_outcome {
         Ok(response_body) => {
           let decoded_size = response_body.binary().length()
-          if decoded_size > 0 {
-            match
-              response_body_size(
-                response.headers,
-                decoded_size,
-                auto_decompress,
-              ) {
-              Some(size) =>
-                span.set_attribute(
-                  @sdk.HTTP_RESPONSE_BODY_SIZE,
-                  @sdk.IntValue(size.to_int64()),
-                )
-              None => ()
-            }
+          match
+            response_body_size_for_request(
+              request_method,
+              response.headers,
+              decoded_size,
+              auto_decompress,
+            ) {
+            Some(size) =>
+              span.set_attribute(
+                @sdk.HTTP_RESPONSE_BODY_SIZE,
+                @sdk.IntValue(size.to_int64()),
+              )
+            None => ()
           }
         }
         Err(error) => record_request_error(span, error)

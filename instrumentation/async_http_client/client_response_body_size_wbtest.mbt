@@ -130,3 +130,60 @@ test "response_body_size_treats_a_blank_encoding_as_unencoded" {
   ])
   assert_eq(response_body_size(headers, 18, true), Some(18))
 }
+
+///|
+test "response_body_size_for_request_uses_head_content_length" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Length"), "42"),
+  ])
+  assert_eq(
+    response_body_size_for_request(@http.RequestMethod::Head, headers, 0, true),
+    Some(42),
+  )
+  let chunked : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Transfer-Encoding"), "chunked"),
+    (@http.CaseInsensitiveString("Content-Length"), "42"),
+  ])
+  assert_eq(
+    response_body_size_for_request(@http.RequestMethod::Head, chunked, 0, true),
+    Some(42),
+  )
+}
+
+///|
+test "response_body_size_for_request_omits_head_zero_missing_or_malformed" {
+  let missing : @http.Headers = Map([])
+  assert_eq(
+    response_body_size_for_request(@http.RequestMethod::Head, missing, 0, true),
+    None,
+  )
+  for value in ["0", "-1", "+5", "1_0", "abc", "2147483648", ""] {
+    let headers : @http.Headers = Map([
+      (@http.CaseInsensitiveString("Content-Length"), value),
+    ])
+    assert_eq(
+      response_body_size_for_request(
+        @http.RequestMethod::Head,
+        headers,
+        0,
+        true,
+      ),
+      None,
+    )
+  }
+}
+
+///|
+test "response_body_size_for_request_keeps_non_head_zero_body_omitted" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Length"), "42"),
+  ])
+  assert_eq(
+    response_body_size_for_request(@http.RequestMethod::Get, headers, 0, true),
+    None,
+  )
+  assert_eq(
+    response_body_size_for_request(@http.RequestMethod::Get, headers, 5, false),
+    Some(42),
+  )
+}
