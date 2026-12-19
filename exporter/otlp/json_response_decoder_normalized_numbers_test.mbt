@@ -72,3 +72,26 @@ test "json_decode_accepts_large_cancelling_exponent" {
   )
   assert_true(message.contains("rejected 1 span(s)"))
 }
+
+///|
+test "json_decode_rejects_overflowing_exponent_literals" {
+  for number in ["1e4294967296", "1e-4294967296", "-7e9999999999"] {
+    assert_false(
+      decode_normalized_number_body(
+        "{\"partialSuccess\":{\"rejectedSpans\":" + number + "}}",
+      ).is_success(),
+    )
+  }
+}
+
+///|
+test "json_decode_accepts_zero_with_overflowing_exponent_literals" {
+  for number in ["0e4294967296", "-0.0e-9999999999"] {
+    assert_eq(
+      decode_normalized_number_body(
+        "{\"partialSuccess\":{\"rejectedSpans\":" + number + "}}",
+      ),
+      @sdk.ExportSuccess,
+    )
+  }
+}
