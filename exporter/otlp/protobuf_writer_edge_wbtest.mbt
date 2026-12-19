@@ -131,6 +131,73 @@ test "proto writer strings cover ASCII, UTF-8 and long lengths" {
 }
 
 ///|
+test "proto writer strings widen the length varint when UTF-8 grows" {
+  let writer = ProtoWriter::with_capacity(1)
+  let text = StringBuilder()
+  let mut i = 0
+  while i < 62 {
+    text.write_char('a')
+    i = i + 1
+  }
+  i = 0
+  while i < 33 {
+    text.write_char('é')
+    i = i + 1
+  }
+  writer.write_string_field(1, text.to_string())
+  let bytes = writer.to_bytes()
+  assert_eq(bytes.length(), 131)
+  assert_eq(bytes[0], b'\x0a')
+  assert_eq(bytes[1], b'\x80')
+  assert_eq(bytes[2], b'\x01')
+  assert_eq(bytes[64], b'a')
+  assert_eq(bytes[65], b'\xc3')
+  assert_eq(bytes[66], b'\xa9')
+  assert_eq(bytes[129], b'\xc3')
+  assert_eq(bytes[130], b'\xa9')
+}
+
+///|
+test "proto writer strings roll back multi-byte tags for non-ASCII text" {
+  let writer = ProtoWriter::with_capacity(1)
+  let text = StringBuilder()
+  let mut i = 0
+  while i < 5 {
+    text.write_char('a')
+    i = i + 1
+  }
+  text.write_char('é')
+  writer.write_string_field(16, text.to_string())
+  assert_eq(writer.to_bytes(), b"\x82\x01\x07aaaaa\xc3\xa9")
+}
+
+///|
+test "proto writer strings switch length encodings at 127 bytes" {
+  let short = ProtoWriter::with_capacity(1)
+  let short_text = StringBuilder()
+  let mut i = 0
+  while i < 127 {
+    short_text.write_char('a')
+    i = i + 1
+  }
+  short.write_string_field(1, short_text.to_string())
+  let short_bytes = short.to_bytes()
+  assert_eq(short_bytes.length(), 129)
+  assert_eq(short_bytes[0], b'\x0a')
+  assert_eq(short_bytes[1], b'\x7f')
+  assert_eq(short_bytes[128], b'a')
+  let long = ProtoWriter::with_capacity(1)
+  long.write_string_field(2, short_text.to_string() + "a")
+  let long_bytes = long.to_bytes()
+  assert_eq(long_bytes.length(), 131)
+  assert_eq(long_bytes[0], b'\x12')
+  assert_eq(long_bytes[1], b'\x80')
+  assert_eq(long_bytes[2], b'\x01')
+  assert_eq(long_bytes[3], b'a')
+  assert_eq(long_bytes[130], b'a')
+}
+
+///|
 test "proto writer raw ASCII writer leaves the length unchanged on failure" {
   let writer = ProtoWriter::with_capacity(1)
   assert_true(writer.try_write_ascii_raw("abcd"))
