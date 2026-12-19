@@ -286,7 +286,7 @@ fn MultiSpanProcessor::drain_before_shutdown_impl(
     }
     return
   }
-  if self.is_exporting() {
+  if self.is_exporting() || self.is_draining() {
     return
   }
   let started_by_provider = provider_owned
@@ -343,7 +343,15 @@ pub impl SpanProcessor for MultiSpanProcessor with fn drain_before_shutdown_from
 
 ///|
 pub impl SpanProcessor for MultiSpanProcessor with fn is_draining(self) {
-  self.draining.val || self.completing_shutdowns.val
+  if self.draining.val || self.completing_shutdowns.val {
+    return true
+  }
+  for processor in self.processors {
+    if processor.is_draining() {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -360,8 +368,11 @@ pub impl SpanProcessor for MultiSpanProcessor with fn is_exporting(self) {
 fn MultiSpanProcessor::arm_shutdown_completion(
   self : MultiSpanProcessor,
 ) -> Unit {
-  for processor in self.processors {
-    if processor.is_exporting() {
+  for i, processor in self.processors {
+    if processor.is_exporting() || processor.is_draining() {
+      if processor.is_draining() {
+        self.drained[i].val = true
+      }
       let child = processor
       child.set_shutdown_completion(() => self.finish_deferred_shutdown())
       return
@@ -374,7 +385,7 @@ fn MultiSpanProcessor::finish_deferred_shutdown(
   self : MultiSpanProcessor,
 ) -> Unit {
   for processor in self.processors {
-    if processor.is_exporting() {
+    if processor.is_exporting() || processor.is_draining() {
       self.arm_shutdown_completion()
       return
     }
@@ -400,13 +411,16 @@ pub impl SpanProcessor for MultiSpanProcessor with fn shutdown(self) {
     self.shutdown_waiters.val.push(() => self.shutdown())
     return
   }
-  // If an exporter callback is still on the stack, wait for it to return
-  // before draining or closing any child. Draining a sibling here would
-  // recurse into a shared exporter.
-  if self.is_exporting() {
+  // If a child is still exporting or draining its own queue, wait for it to
+  // finish before draining or closing any child. Draining a sibling or closing
+  // a shared exporter here would race the outer child operation.
+  if self.is_exporting() || self.is_draining() {
     self.shutdown_called.val = true
-    for processor in self.processors {
-      if processor.is_exporting() {
+    for i, processor in self.processors {
+      if processor.is_exporting() || processor.is_draining() {
+        if processor.is_draining() {
+          self.drained[i].val = true
+        }
         let child = processor
         child.set_shutdown_completion(() => self.shutdown())
         return
