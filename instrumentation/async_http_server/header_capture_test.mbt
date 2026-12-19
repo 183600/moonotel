@@ -131,6 +131,9 @@ async test "server header capture follows the configured environment" {
       "Bad Header": "dropped",
       "": "dropped",
       "X-CRLF": "a\r\nb",
+      "Host": "handler-host",
+      "User-Agent": "handler-agent",
+      "Accept-Encoding": "gzip",
     },
   )
   assert_eq(
@@ -165,6 +168,10 @@ async test "server header capture follows the configured environment" {
     "Content-Length": "2",
   })
   assert_eq(data.attributes.get("http.response.header.transfer-encoding"), None)
+  // The transport also drops these request-only headers from responses.
+  assert_eq(data.attributes.get("http.response.header.host"), None)
+  assert_eq(data.attributes.get("http.response.header.user-agent"), None)
+  assert_eq(data.attributes.get("http.response.header.accept-encoding"), None)
   assert_eq(
     data.attributes.get("http.response.header.content-length"),
     Some(@sdk.StringArrayValue(["2"])),

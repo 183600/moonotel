@@ -1986,12 +1986,25 @@ fn has_valid_content_length(headers : @http.Headers) -> Bool {
   }
 }
 
+// Whether the async HTTP transport drops this header name before writing a
+// message. `Content-Length` is handled separately by the transport and
+// `Transfer-Encoding` is dropped for responses; `Host`, `User-Agent` and
+// `Accept-Encoding` are also in the transport's forbidden-header set.
+
+///|
+fn is_transport_forbidden_header_name(lower_name : String) -> Bool {
+  match lower_name {
+    "host" | "user-agent" | "accept-encoding" | "transfer-encoding" => true
+    _ => false
+  }
+}
+
 // Reconstruct the response headers that the async HTTP transport actually
-// writes. It filters invalid names, drops `Transfer-Encoding`, strips CR/LF
-// from values and, when the handler did not give a usable `Content-Length`,
-// adds `Transfer-Encoding: chunked` for a written body or `Content-Length: 0`
-// for an empty one. Header capture must describe this wire form rather than
-// the handler's pre-send map.
+// writes. It filters invalid names, drops transport-forbidden headers and any
+// unusable `Content-Length`, strips CR/LF from values and, when the handler
+// did not give a usable `Content-Length`, adds `Transfer-Encoding: chunked`
+// for a written body or `Content-Length: 0` for an empty one. Header capture
+// must describe this wire form rather than the handler's pre-send map.
 
 ///|
 fn wire_response_headers(
@@ -2010,7 +2023,7 @@ fn wire_response_headers(
       continue
     }
     let lower_name = name.to_lower()
-    if lower_name == "transfer-encoding" {
+    if is_transport_forbidden_header_name(lower_name) {
       continue
     }
     if lower_name == "content-length" &&

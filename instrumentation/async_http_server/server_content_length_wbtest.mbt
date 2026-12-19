@@ -34,6 +34,26 @@ test "wire_response_headers rejects content-length the transport rejects" {
 }
 
 ///|
+test "wire_response_headers drops headers forbidden by the transport" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Host"), "handler-host"),
+    (@http.CaseInsensitiveString("User-Agent"), "handler-agent"),
+    (@http.CaseInsensitiveString("Accept-Encoding"), "gzip"),
+    (@http.CaseInsensitiveString("Transfer-Encoding"), "chunked"),
+    (@http.CaseInsensitiveString("X-Reply"), "kept"),
+  ])
+  let wire = wire_response_headers(headers, @http.Get, 200, true)
+  assert_eq(wire.get(@http.CaseInsensitiveString("host")), None)
+  assert_eq(wire.get(@http.CaseInsensitiveString("user-agent")), None)
+  assert_eq(wire.get(@http.CaseInsensitiveString("accept-encoding")), None)
+  assert_eq(
+    wire.get(@http.CaseInsensitiveString("transfer-encoding")),
+    Some("chunked"),
+  )
+  assert_eq(wire.get(@http.CaseInsensitiveString("x-reply")), Some("kept"))
+}
+
+///|
 test "wire_response_headers accepts transport content-length grammar" {
   for value in ["5", " 5 ", "05", "0"] {
     let headers : @http.Headers = Map([
