@@ -170,7 +170,7 @@ pub(all) struct SamplingParameters {
 pub struct Sampler {
   description : String
   sample_result : (SamplingParameters) -> SamplingResult
-  on_shutdown : () -> Unit
+  on_shutdown : Ref[() -> Unit]
   shutdown_called : Ref[Bool]
 }
 
@@ -201,7 +201,7 @@ pub fn Sampler::new_result(
   {
     description,
     sample_result: sample,
-    on_shutdown: fn() {  },
+    on_shutdown: Ref(fn() {  }),
     shutdown_called: Ref(false),
   }
 }
@@ -215,14 +215,12 @@ pub fn Sampler::with_shutdown(
   self : Sampler,
   on_shutdown : () -> Unit,
 ) -> Sampler {
-  let previous = self.on_shutdown
-  {
-    ..self,
-    on_shutdown: fn() {
-      previous()
-      on_shutdown()
-    },
+  let previous = self.on_shutdown.val
+  self.on_shutdown.val = fn() {
+    previous()
+    on_shutdown()
   }
+  self
 }
 
 // Release any resource held by a sampler. Calls after the first are no-ops,
@@ -233,7 +231,7 @@ pub fn Sampler::with_shutdown(
 pub fn Sampler::shutdown(self : Sampler) -> Unit {
   if !self.shutdown_called.val {
     self.shutdown_called.val = true
-    (self.on_shutdown)()
+    (self.on_shutdown.val)()
   }
 }
 

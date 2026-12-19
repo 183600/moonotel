@@ -298,7 +298,7 @@ pub fn ResourceAttributes::values(Self) -> Iter[AttributeValue]
 pub struct Sampler {
   description : String
   sample_result : (SamplingParameters) -> SamplingResult
-  on_shutdown : () -> Unit
+  on_shutdown : @ref.Ref[() -> Unit]
   shutdown_called : @ref.Ref[Bool]
 }
 pub fn Sampler::always_off() -> Self

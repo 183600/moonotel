@@ -10,6 +10,35 @@ fn counting_sampler(calls : Ref[Int32]) -> @sdk.Sampler {
 }
 
 ///|
+test "with_shutdown callback runs when a base sampler shuts down" {
+  let calls = Ref(0)
+  let base = @sdk.Sampler::always_on()
+  let decorated = base.with_shutdown(fn() { calls.val = calls.val + 1 })
+  base.shutdown()
+  assert_eq(calls.val, 1)
+  let decision = decorated.should_sample(None, Array::make(16, 1))
+  assert_false(decision.is_recorded)
+  assert_false(decision.is_sampled)
+  decorated.shutdown()
+  assert_eq(calls.val, 1)
+}
+
+///|
+test "with_shutdown callbacks on sibling copies all run once" {
+  let first = Ref(0)
+  let second = Ref(0)
+  let base = @sdk.Sampler::always_on()
+  let first_decorated = base.with_shutdown(fn() { first.val = first.val + 1 })
+  let second_decorated = base.with_shutdown(fn() { second.val = second.val + 1 })
+  first_decorated.shutdown()
+  assert_eq(first.val, 1)
+  assert_eq(second.val, 1)
+  second_decorated.shutdown()
+  assert_eq(first.val, 1)
+  assert_eq(second.val, 1)
+}
+
+///|
 test "provider shutdown shuts the sampler down once" {
   let calls = Ref(0)
   let provider = @sdk.TracerProviderSdk::new(service_name="sampler-shutdown").with_sampler(
