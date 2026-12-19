@@ -195,6 +195,11 @@ pub impl SpanProcessor for MultiSpanProcessor with fn force_flush(self) {
   if self.draining.val || self.completing_shutdowns.val {
     return
   }
+  // An exporter callback is still on the stack. Flushing a sibling child that
+  // shares its exporter would reenter the exporter from `export_spans`.
+  if self.is_exporting() {
+    return
+  }
   // A flush on the same child set is a no-op. A flush on a copy only owns
   // children the outer passes do not own, so run those instead of dropping the
   // request.

@@ -529,6 +529,13 @@ pub fn TracerProviderSdk::force_flush(self : TracerProviderSdk) -> Unit {
   if self.draining.val {
     return
   }
+  // An exporter callback is still on the stack. Flushing a sibling processor
+  // that shares its exporter would reenter the exporter from `export_spans`.
+  for processor in self.processors {
+    if processor.is_exporting() {
+      return
+    }
+  }
   // A flush on the same processor set is a no-op. A flush on a copy only owns
   // processors the outer passes do not own, so run those instead of dropping
   // the request.
