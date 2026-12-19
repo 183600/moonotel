@@ -1949,6 +1949,22 @@ fn is_usable_content_length(value : String) -> Bool {
   }
 }
 
+// Parse a response `Content-Length` value for `http.response.body.size`. The
+// same digit-only grammar as response framing applies, and the value must fit
+// in a non-negative `Int32`, matching the client instrumentation.
+
+///|
+fn declared_response_body_size(value : String) -> Int64? {
+  if !is_usable_content_length(value) {
+    return None
+  }
+  match
+    (Some(@string.parse_int64(value.trim(), radix=10)) catch { _ => None }) {
+    Some(size) if size >= 0L && size <= 2147483647L => Some(size)
+    _ => None
+  }
+}
+
 // RFC 9110 section 8.6 forbids `Content-Length` on 1xx and 204 responses and
 // on successful (2xx) responses to CONNECT requests, regardless of the value.
 
@@ -2126,6 +2142,28 @@ pub async fn ServerCall::respond(
     // describes the response that is actually sent.
     extra_headers.set(@http.CaseInsensitiveString("content-length"), "0")
   }
+  // A HEAD response has no payload, but the HTTP semantic conventions define
+  // its body size as the `Content-Length` header, which describes the
+  // representation a GET would return. The transport keeps that header for
+  // HEAD but suppresses the body, so use the surviving valid value.
+  let response_body_size : Int64? = if body_allowed {
+    if response_content_length > 0L {
+      Some(response_content_length)
+    } else {
+      None
+    }
+  } else if self.request.meth is Head {
+    match extra_headers.get(@http.CaseInsensitiveString("content-length")) {
+      Some(value) =>
+        match declared_response_body_size(value) {
+          Some(size) if size > 0L => Some(size)
+          _ => None
+        }
+      None => None
+    }
+  } else {
+    None
+  }
   // Record the required status, error and response body size attributes before
   // optional header capture, so captured headers cannot consume the attribute
   // budget reserved for the semantic conventions. Record them before sending
@@ -2142,11 +2180,10 @@ pub async fn ServerCall::respond(
         span.set_attribute(@sdk.ERROR_TYPE, @sdk.StringValue(status_text))
         span.set_status(@api.StatusCode::Error)
       }
-      if body_allowed && response_content_length > 0L {
-        span.set_attribute(
-          @sdk.HTTP_RESPONSE_BODY_SIZE,
-          @sdk.IntValue(response_content_length),
-        )
+      match response_body_size {
+        Some(size) =>
+          span.set_attribute(@sdk.HTTP_RESPONSE_BODY_SIZE, @sdk.IntValue(size))
+        None => ()
       }
     }
     None => ()
