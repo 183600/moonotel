@@ -350,7 +350,8 @@ SDK 提供 `always_on`、`always_off`、`record_only`、`trace_id_ratio_based`
 
 `SpanSdk` 负责属性、事件、link、状态和异常记录：
 
-- 空属性键直接忽略，不计入 dropped 计数；
+- 空属性键直接忽略，不计入 dropped 计数，且 sampler 的 `SamplingParameters`
+  属性与 link 属性中也不会出现空键；
 - sampler 返回的 annotations 在显式 attributes 之后写入：重复 key 由显式
   属性覆盖，属性数量受限时 annotations 不会挤掉显式属性；
 - 属性、事件、link 数量与属性值长度受 `SpanLimits` 约束；环境变量中的

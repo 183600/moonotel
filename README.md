@@ -304,7 +304,8 @@ clear the merged schema URL.
 
 Attribute keys must be non-empty, as required by the OpenTelemetry data model.
 An empty key passed to a span, event, link or resource setter is ignored: it is
-not recorded, exported, or counted as dropped by a limit.
+not recorded, exported, or counted as dropped by a limit. Samplers likewise
+never see empty keys in `SamplingParameters` attributes or link attributes.
 
 `SimpleSpanProcessor` exports when a span ends. With a batch processor, call
 `provider.force_flush()` before the process exits, then `provider.shutdown()`;

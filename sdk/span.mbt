@@ -1039,9 +1039,12 @@ fn copy_attribute_map(
     return Map([], capacity=1)
   }
   // Copy the map structure, then clone the mutable array-valued payloads;
-  // string and numeric values are immutable.
+  // string and numeric values are immutable. Empty keys violate the
+  // OpenTelemetry attribute data model and must not be exposed to samplers,
+  // accessors or exporters.
   let out = attributes.copy()
-  for key, value in attributes {
+  out.remove("")
+  for key, value in out {
     match value {
       StringArrayValue(_)
       | BoolArrayValue(_)

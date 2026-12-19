@@ -114,3 +114,40 @@ test "resource_snapshot_ignores_empty_attribute_keys" {
   assert_eq(snapshot.length(), 1)
   assert_eq(snapshot.get(""), None)
 }
+
+///|
+test "sampler does not see empty attribute keys" {
+  let seen_attributes : Ref[Map[String, @sdk.AttributeValue]] = Ref(Map([]))
+  let seen_link_attributes : Ref[Map[String, @sdk.AttributeValue]] = Ref(
+    Map([]),
+  )
+  let sampler = @sdk.Sampler::new("EmptyKeySampler", fn(parameters) {
+    seen_attributes.val = parameters.attributes
+    if parameters.links.length() > 0 {
+      seen_link_attributes.val = parameters.links[0].attributes
+    }
+    @sdk.sampling_decision_record_and_sample()
+  })
+  let provider = @sdk.TracerProviderSdk::new(
+    service_name="sampler-attribute-keys",
+  ).with_sampler(sampler)
+  let tracer = provider.get_tracer("sampler-attribute-keys")
+  let attributes : Map[String, @sdk.AttributeValue] = Map([
+    ("", @sdk.StringValue("ignored")),
+    ("kept", @sdk.IntValue(1L)),
+  ])
+  let link_attributes : Map[String, @sdk.AttributeValue] = Map([
+    ("", @sdk.StringValue("ignored")),
+    ("link-kept", @sdk.IntValue(2L)),
+  ])
+  let span = tracer.start_span("op", attributes~, links=[
+    @sdk.SpanLink::new(valid_link_context(), attributes=link_attributes),
+  ])
+  assert_eq(seen_attributes.val.length(), 1)
+  assert_eq(seen_attributes.val.get(""), None)
+  assert_eq(seen_attributes.val.get("kept"), Some(@sdk.IntValue(1L)))
+  assert_eq(seen_link_attributes.val.length(), 1)
+  assert_eq(seen_link_attributes.val.get(""), None)
+  assert_eq(seen_link_attributes.val.get("link-kept"), Some(@sdk.IntValue(2L)))
+  span.end()
+}
