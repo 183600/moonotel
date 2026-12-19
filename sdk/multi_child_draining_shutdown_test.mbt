@@ -27,9 +27,7 @@ pub impl @sdk.SpanExporter for MultiDrainSharedExporter with fn export_spans(
 }
 
 ///|
-pub impl @sdk.SpanExporter for MultiDrainSharedExporter with fn shutdown(
-  self,
-) {
+pub impl @sdk.SpanExporter for MultiDrainSharedExporter with fn shutdown(self) {
   self.closed = true
   self.shutdowns = self.shutdowns + 1
   self.events.val.push("exporter:shutdown")
@@ -173,9 +171,7 @@ pub impl @sdk.SpanProcessor for MultiDrainShutdownSibling with fn force_flush(
 }
 
 ///|
-pub impl @sdk.SpanProcessor for MultiDrainShutdownSibling with fn shutdown(
-  self,
-) {
+pub impl @sdk.SpanProcessor for MultiDrainShutdownSibling with fn shutdown(self) {
   self.shutdowns = self.shutdowns + 1
   self.events.val.push("sibling:shutdown")
   self.exporter.shutdown()
@@ -192,11 +188,7 @@ test "provider waits for a draining multi child before closing a shared exporter
   }
   let child = direct_drain_multi_provider_child(exporter, events)
   let multi = @sdk.MultiSpanProcessor::new(processors=[child])
-  let sibling : MultiDrainShutdownSibling = {
-    exporter,
-    events,
-    shutdowns: 0,
-  }
+  let sibling : MultiDrainShutdownSibling = { exporter, events, shutdowns: 0, }
   let provider = @sdk.TracerProviderSdk::new(
     service_name="multi-child-draining",
   ).with_span_processors([multi, sibling])
@@ -210,11 +202,7 @@ test "provider waits for a draining multi child before closing a shared exporter
   assert_eq(exporter.shutdowns, 1)
   assert_eq(exporter.exports, 1)
   assert_eq(events.val, [
-    "child:drain-start",
-    "export:ok",
-    "child:drain-end",
-    "child:shutdown",
-    "sibling:shutdown",
+    "child:drain-start", "export:ok", "child:drain-end", "child:shutdown", "sibling:shutdown",
     "exporter:shutdown",
   ])
 }
