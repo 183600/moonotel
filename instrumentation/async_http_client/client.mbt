@@ -1507,12 +1507,17 @@ fn initial_client_attributes(
 // the recording-errors convention, rather than a duplicate of `error.type`.
 
 ///|
-fn record_request_error(span : @sdk.SpanSdk, error : Error) -> Unit {
-  let type_name = error.to_string()
+fn record_request_exception(span : @sdk.SpanSdk, error : Error) -> Unit {
   let message = @debug.to_string(error)
-  span.set_attribute(@sdk.ERROR_TYPE, @sdk.StringValue(type_name))
   span.set_status(@api.StatusCode::Error, description=message)
   span.record_exception(error, escaped=true)
+}
+
+///|
+fn record_request_error(span : @sdk.SpanSdk, error : Error) -> Unit {
+  let type_name = error.to_string()
+  span.set_attribute(@sdk.ERROR_TYPE, @sdk.StringValue(type_name))
+  record_request_exception(span, error)
 }
 
 ///|
@@ -1649,7 +1654,12 @@ pub async fn request(
             None => ()
           }
         }
-        Err(error) => record_request_error(span, error)
+        Err(error) =>
+          if response.code >= 400 {
+            record_request_exception(span, error)
+          } else {
+            record_request_error(span, error)
+          }
       }
       record_wire_request(span, request_capture, wire_headers)
       @http_header_capture.HeaderCapture::from_env(

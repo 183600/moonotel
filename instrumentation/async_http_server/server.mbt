@@ -2381,12 +2381,18 @@ async fn serve_call(
     Err(error) => {
       match span {
         Some(server_span) => {
-          let type_name = error.to_string()
           let message = @debug.to_string(error)
-          server_span.set_attribute(
-            @sdk.ERROR_TYPE,
-            @sdk.StringValue(type_name),
-          )
+          let existing_error_type = server_span
+            .attributes()
+            .get(@sdk.ERROR_TYPE)
+          match existing_error_type {
+            Some(_) => ()
+            None =>
+              server_span.set_attribute(
+                @sdk.ERROR_TYPE,
+                @sdk.StringValue(error.to_string()),
+              )
+          }
           server_span.set_status(@api.StatusCode::Error, description=message)
           server_span.record_exception(error, escaped=true)
         }

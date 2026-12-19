@@ -246,6 +246,46 @@ async test "handler exceptions are recorded and end the span" {
 }
 
 ///|
+async test "handler exception after a 5xx response keeps status error.type" {
+  let (tracer, exporter) = test_tracer("server-test-exception-after-5xx")
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg(no_wait=true) <| () => {
+      @async_http_server.run_server_on(
+        server,
+        call => {
+          call.respond(500, body="oops")
+          raise HandlerBoom("after-response")
+        },
+        tracer~,
+        allow_failure=true,
+      )
+    }
+    let _ = try {
+      let _ = @http.get("http://127.0.0.1:\{port}/raise-after-5xx")
+      ()
+    } catch {
+      _ => ()
+    }
+    @async.sleep(50)
+    assert_eq(exporter.spans.val.length(), 1)
+    let data = exporter.spans.val[0]
+    assert_eq(data.status, @api.StatusCode::Error)
+    assert_eq(
+      data.attributes.get(@sdk.HTTP_RESPONSE_STATUS_CODE),
+      Some(@sdk.IntValue(500)),
+    )
+    assert_eq(
+      data.attributes.get(@sdk.ERROR_TYPE),
+      Some(@sdk.StringValue("500")),
+    )
+    assert_true(data.events.length() > 0)
+    assert_true(data.status_description.contains("after-response"))
+  }
+}
+
+///|
 test "extract_context parses traceparent, tracestate and baggage" {
   let parent = @api.span_context(
     Array::make(16, 21),
