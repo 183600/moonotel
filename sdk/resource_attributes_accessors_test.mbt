@@ -85,3 +85,17 @@ test "resource_attributes_own_map_wins_over_shared_values" {
   assert_eq(snapshot.get("a"), None)
   assert_eq(shared.get("a"), Some(@sdk.AttributeValue::StringValue("shared")))
 }
+
+///|
+test "resource_attributes_get_or_default_does_not_expose_default_array_payloads" {
+  let snapshot = @sdk.ResourceAttributes::new(Map([]))
+  let default_value : @sdk.AttributeValue = @sdk.StringArrayValue(["a"])
+  match snapshot.get_or_default("missing", default_value) {
+    @sdk.StringArrayValue(items) => items.push("b")
+    _ => abort("expected a string array attribute")
+  }
+  match default_value {
+    @sdk.StringArrayValue(items) => assert_eq(items, ["a"])
+    _ => abort("expected a string array default")
+  }
+}

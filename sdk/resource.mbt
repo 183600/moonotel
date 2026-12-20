@@ -560,7 +560,7 @@ pub fn ResourceAttributes::get_or_default(
 ) -> AttributeValue {
   match self.raw_map().get(key) {
     Some(value) => copy_attribute_value(value)
-    None => default
+    None => copy_attribute_value(default)
   }
 }
 
