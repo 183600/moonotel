@@ -206,3 +206,104 @@ test "provider waits for a draining multi child before closing a shared exporter
     "exporter:shutdown",
   ])
 }
+
+///|
+struct DeferredDrainMultiChild {
+  events : Ref[Array[String]]
+  completions : Array[() -> Unit]
+  mut draining : Bool
+  mut shutdowns : Int32
+}
+
+///|
+pub impl @sdk.SpanProcessor for DeferredDrainMultiChild with fn on_start(
+  self,
+  _span,
+) {
+  let _ = self
+}
+
+///|
+pub impl @sdk.SpanProcessor for DeferredDrainMultiChild with fn on_end(
+  self,
+  _data,
+) {
+  let _ = self
+}
+
+///|
+pub impl @sdk.SpanProcessor for DeferredDrainMultiChild with fn force_flush(
+  self,
+) {
+  let _ = self
+}
+
+///|
+pub impl @sdk.SpanProcessor for DeferredDrainMultiChild with fn drain_before_shutdown(
+  self,
+) {
+  if self.draining || self.shutdowns > 0 {
+    return
+  }
+  self.draining = true
+  self.events.val.push("child:drain-start")
+}
+
+///|
+pub impl @sdk.SpanProcessor for DeferredDrainMultiChild with fn is_draining(
+  self,
+) {
+  self.draining
+}
+
+///|
+pub impl @sdk.SpanProcessor for DeferredDrainMultiChild with fn set_shutdown_completion(
+  self,
+  completion,
+) {
+  self.completions.push(completion)
+}
+
+///|
+pub impl @sdk.SpanProcessor for DeferredDrainMultiChild with fn shutdown(self) {
+  self.draining = false
+  self.shutdowns = self.shutdowns + 1
+  self.events.val.push("child:shutdown")
+}
+
+///|
+pub extend DeferredDrainMultiChild with @sdk.SpanProcessor::{
+  on_start,
+  on_end,
+  force_flush,
+  drain_before_shutdown,
+  is_draining,
+  set_shutdown_completion,
+  shutdown,
+}
+
+///|
+test "multi shutdown waits for a child that starts draining during the drain pass" {
+  let events : Ref[Array[String]] = Ref([])
+  let child : DeferredDrainMultiChild = {
+    events,
+    completions: [],
+    draining: false,
+    shutdowns: 0,
+  }
+  let multi = @sdk.MultiSpanProcessor::new(processors=[child])
+  multi.shutdown()
+  assert_true(child.draining)
+  assert_eq(child.shutdowns, 0)
+  assert_eq(events.val, ["child:drain-start"])
+  assert_true(multi.is_shutdown())
+  assert_true(multi.is_draining())
+  child.draining = false
+  let completions = child.completions.copy()
+  child.completions.clear()
+  for completion in completions {
+    completion()
+  }
+  assert_eq(child.shutdowns, 1)
+  assert_eq(events.val, ["child:drain-start", "child:shutdown"])
+}
