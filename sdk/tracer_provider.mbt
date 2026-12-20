@@ -597,23 +597,15 @@ pub fn TracerProviderSdk::shutdown(self : TracerProviderSdk) -> Unit {
       return
     }
   }
-  // Drain every not-yet-shut-down processor before shutting any exporter down.
-  // Processors may share an exporter, and a simple processor registered before
-  // a batch processor would otherwise close that exporter before the batch is
-  // drained.
-  for i, processor in self.processors {
-    if !self.processor_drains[i].val {
-      self.processor_drains[i].val = true
-      processor.drain_before_shutdown_from_provider()
-    }
-  }
   // A processor may have been in the middle of its own direct `shutdown` drain
-  // when the exporter called back into the provider. That outer drain owns the
-  // queues and the shared exporter; closing any processor here would make the
-  // remaining queued spans fail to export. Ask the draining processor to run a
-  // completion callback as soon as its drain is done, so the rest of the
-  // provider's processors are still shut down exactly once without racing the
-  // shared exporter.
+  // when the exporter or another callback reentered the provider. That outer
+  // drain owns the queues and the shared exporter; closing any processor here
+  // would make the remaining queued spans fail to export. Other processors are
+  // drained provisionally, but are not remembered as drained until the outer
+  // drain has finished, since it may still queue more spans for them. Ask
+  // every draining processor to run a completion callback as soon as its
+  // drain is done, so the rest of the provider's processors are still shut
+  // down exactly once without racing the shared exporter.
   let mut draining = false
   for processor in self.processors {
     if processor.is_draining() {
@@ -621,8 +613,22 @@ pub fn TracerProviderSdk::shutdown(self : TracerProviderSdk) -> Unit {
       processor.set_shutdown_completion(() => self.shutdown())
     }
   }
+  // Drain every not-yet-shut-down processor before shutting any exporter down.
+  // Processors may share an exporter, and a simple processor registered before
+  // a batch processor would otherwise close that exporter before the batch is
+  // drained.
+  let drained : Array[&SpanProcessor] = []
+  for i, processor in self.processors {
+    if !self.processor_drains[i].val && !processor_in_array(drained, processor) {
+      drained.push(processor)
+      processor.drain_before_shutdown_from_provider()
+    }
+  }
   if draining {
     return
+  }
+  for i, _ in self.processors {
+    self.processor_drains[i].val = true
   }
   // Claim this provider's processors before running deferred copy shutdowns.
   // Copies share these markers; marking them first means a copy only handles
