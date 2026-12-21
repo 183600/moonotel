@@ -92,3 +92,42 @@ test "json_normalize_numeric_int64 rejects malformed numbers" {
     assert_eq(json_normalize_numeric_int64(token), None)
   }
 }
+
+///|
+test "json_parse_decimal_int64 accepts boundary values and rejects malformed tokens" {
+  let cases : Array[(String, Int64)] = [
+    ("0", 0L),
+    ("-0", 0L),
+    ("42", 42L),
+    ("-42", -42L),
+    ("9223372036854775807", 9223372036854775807L),
+    ("-9223372036854775808", -9223372036854775808L),
+  ]
+  for pair in cases {
+    let (token, expected) = pair
+    assert_eq(json_parse_decimal_int64(token), Some(expected))
+  }
+  for
+    token in [
+      "", "-", "+1", "1x", "--1", " 1", "9223372036854775808", "-9223372036854775809",
+      "18446744073709551616",
+    ] {
+    assert_eq(json_parse_decimal_int64(token), None)
+  }
+}
+
+///|
+test "json_parse_partial_success enforces the nesting depth boundary" {
+  match json_parse_partial_success("{}", 0, JSON_MAX_NESTING_DEPTH) {
+    None => ()
+    Some(_) => fail("depth at the limit must be rejected")
+  }
+  match json_parse_partial_success("{}", 0, JSON_MAX_NESTING_DEPTH - 1) {
+    Some((rejected, message, after)) => {
+      assert_eq(rejected, 0L)
+      assert_eq(message, "")
+      assert_eq(after, 2)
+    }
+    None => fail("an empty partialSuccess below the limit must be accepted")
+  }
+}
