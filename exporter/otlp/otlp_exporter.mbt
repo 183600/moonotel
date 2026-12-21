@@ -809,6 +809,28 @@ fn url_path_component(url : String) -> String {
   }
 }
 
+// Strip trailing `/` from the path component only, preserving the scheme and
+// authority prefix. For example `http://host//` becomes `http://host`, while a
+// relative `/base//` becomes `/base`.
+
+///|
+fn trim_path_trailing_slashes(url : String) -> String {
+  match url_authority_start(url) {
+    Some(start) => {
+      let rest = url[start:]
+      match rest.find("/") {
+        Some(slash) => {
+          let path_start = start + slash
+          url[:path_start].to_owned() +
+          url[path_start:].trim_end(chars="/").to_owned()
+        }
+        None => url
+      }
+    }
+    None => url.trim_end(chars="/").to_owned()
+  }
+}
+
 // Add the root path to an absolute URL whose authority has no path part. The
 // OTLP/HTTP specification requires per-signal endpoints without a path to be
 // sent to `/`; the query and fragment components are preserved.
@@ -1009,8 +1031,9 @@ pub fn OtlpHttpConfig::traces_url(self : OtlpHttpConfig) -> String {
         endpoint
       } else if signal_path.has_suffix("/") {
         // Collapse a run of trailing slashes at the join so `/base//` becomes
-        // `/base/v1/traces` instead of `/base//v1/traces`.
-        path.trim_end(chars="/").to_owned() + "/v1/traces" + suffix
+        // `/base/v1/traces` instead of `/base//v1/traces`, without trimming
+        // slashes that belong to the scheme's authority introducer.
+        trim_path_trailing_slashes(path) + "/v1/traces" + suffix
       } else {
         path + "/v1/traces" + suffix
       }

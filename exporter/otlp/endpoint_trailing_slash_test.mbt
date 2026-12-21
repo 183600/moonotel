@@ -25,6 +25,22 @@ test "repeated trailing slashes before the signal path are collapsed" {
 }
 
 ///|
+test "trailing slashes with an empty authority preserve the URL prefix" {
+  assert_eq(
+    @otlp.OtlpHttpConfig::new(endpoint="http:///").traces_url(),
+    "http:///v1/traces",
+  )
+  assert_eq(
+    @otlp.OtlpHttpConfig::new(endpoint="http:////?tenant=acme#section").traces_url(),
+    "http:///v1/traces?tenant=acme#section",
+  )
+  assert_eq(
+    @otlp.OtlpHttpConfig::new(endpoint="///").traces_url(),
+    "///v1/traces",
+  )
+}
+
+///|
 test "extra trailing slashes after a signal path do not append it again" {
   assert_eq(
     @otlp.OtlpHttpConfig::new(endpoint="http://collector:4318/v1/traces//").traces_url(),
