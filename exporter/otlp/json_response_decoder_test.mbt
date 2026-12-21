@@ -329,6 +329,36 @@ test "json_decode_object_nesting_depth_limit_is_inclusive" {
 }
 
 ///|
+fn nested_partial_success_unknown_body(depth : Int32) -> String {
+  let sb = StringBuilder()
+  sb.write_string("{\"partialSuccess\":{\"unknown\":")
+  let mut i = 0
+  while i < depth {
+    sb.write_char('[')
+    i = i + 1
+  }
+  sb.write_char('0')
+  let mut j = 0
+  while j < depth {
+    sb.write_char(']')
+    j = j + 1
+  }
+  sb.write_string("}}")
+  sb.to_string()
+}
+
+///|
+test "json_decode_partial_success_unknown_counts_enclosing_object" {
+  assert_eq(
+    decode_json_body(nested_partial_success_unknown_body(63)),
+    @sdk.ExportSuccess,
+  )
+  assert_false(
+    decode_json_body(nested_partial_success_unknown_body(64)).is_success(),
+  )
+}
+
+///|
 test "json_decode_preserves_raw_unicode_after_escapes" {
   let message = json_failure_message(
     decode_json_body(

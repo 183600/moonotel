@@ -752,6 +752,7 @@ fn json_skip_value(text : String, start : Int32, depth : Int32) -> Int32? {
 fn json_parse_partial_success(
   text : String,
   start : Int32,
+  depth : Int32,
 ) -> (Int64, String, Int32)? {
   let len = text.length()
   let at = json_skip_ws(text, start)
@@ -761,12 +762,15 @@ fn json_parse_partial_success(
   if text.unsafe_get(at).to_int() == 0x6E {
     // A JSON `null` is accepted for any field and means the default value,
     // i.e. an empty partial-success message.
-    match json_skip_value(text, at, 0) {
+    match json_skip_value(text, at, depth) {
       Some(after) => return Some((0L, "", after))
       None => return None
     }
   }
   if text.unsafe_get(at).to_int() != 0x7B {
+    return None
+  }
+  if depth >= JSON_MAX_NESTING_DEPTH {
     return None
   }
   let mut rejected : Int64 = 0L
@@ -817,7 +821,7 @@ fn json_parse_partial_success(
         cursor = after
       }
     } else {
-      cursor = match json_skip_value(text, cursor, 0) {
+      cursor = match json_skip_value(text, cursor, depth + 1) {
         Some(end) => end
         None => return None
       }
@@ -893,7 +897,7 @@ pub fn decode_export_response_json(
     pos = json_skip_ws(text, pos + 1)
     if key == 0 {
       let (count, text_message, after) = match
-        json_parse_partial_success(text, pos) {
+        json_parse_partial_success(text, pos, 0) {
         Some(triple) => triple
         None => return malformed_response()
       }
