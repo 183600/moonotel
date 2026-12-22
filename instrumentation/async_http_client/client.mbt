@@ -573,6 +573,10 @@ fn is_ipvfuture_literal(text : StringView) -> Bool {
   if len < 4 {
     return false
   }
+  let first = text.unsafe_get(0).to_int()
+  if first != 0x76 && first != 0x56 {
+    return false
+  }
   let dot = match text.find(".") {
     Some(index) => index
     None => return false

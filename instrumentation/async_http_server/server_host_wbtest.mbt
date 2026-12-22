@@ -94,6 +94,14 @@ test "split_host_authority validates reg-name percent encoding" {
 }
 
 ///|
+test "is_ipvfuture_literal requires a leading v" {
+  assert_true(is_ipvfuture_literal("v1.a"[:]))
+  assert_true(is_ipvfuture_literal("V1.a"[:]))
+  assert_false(is_ipvfuture_literal("x1.a"[:]))
+  assert_false(is_ipvfuture_literal("11.a"[:]))
+}
+
+///|
 test "split_host_authority rejects malformed ipv6 literals" {
   assert_eq(split_host_authority("[::1", 80), None)
   assert_eq(split_host_authority("[::1]junk", 80), None)
