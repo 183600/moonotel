@@ -244,6 +244,8 @@ pub fn tracestate_header_name() -> String
 
 pub fn[X] with_context(@context.Context, () -> X raise?) -> X raise?
 
+pub async fn[X] with_context_async(@context.Context, async () -> X) -> X
+
 pub fn[X] with_span_context(@api.SpanContext, () -> X raise?) -> X raise?
 
 // Errors

@@ -501,3 +501,39 @@ test "with_span_ends_span_and_restores_context_when_raising" {
   assert_eq(exporter.spans.length(), 1)
   assert_eq(exporter.spans[0].name, "failing")
 }
+
+///|
+fn tracer_leaked_attach_backend(slot : Ref[String]) -> @context.ContextStorage {
+  {
+    current: () => @context.Context::root().with_value("backend", slot.val),
+    set: context => {
+      slot.val = match context.value("backend") {
+        Some(value) => value
+        None => "root"
+      }
+    },
+  }
+}
+
+///|
+test "with_span_discards_attach_tokens_leaked_inside_callback" {
+  let slot : Ref[String] = Ref("root")
+  let backend = tracer_leaked_attach_backend(slot)
+  let original = @context.set_context_storage(backend)
+  defer @context.set_context_storage(original) |> ignore
+  let tracer = @sdk.TracerProviderSdk::new(service_name="svc").get_tracer("t")
+  let leaked : Ref[@context.Context?] = Ref(None)
+  tracer.with_span("scoped", _span => {
+    leaked.val = Some(
+      @context.attach(@context.Context::root().with_value("backend", "inner")),
+    )
+  })
+  assert_eq(slot.val, "root")
+  let later = @context.attach(
+    @context.Context::root().with_value("backend", "later"),
+  )
+  @context.detach(later)
+  assert_eq(slot.val, "root")
+  @context.detach(leaked.val.unwrap())
+  assert_eq(slot.val, "root")
+}

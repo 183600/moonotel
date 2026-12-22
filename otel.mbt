@@ -105,6 +105,7 @@ pub using @context {
   attach,
   detach,
   with_context,
+  with_context_async,
   with_span_context,
   set_context_storage,
 }

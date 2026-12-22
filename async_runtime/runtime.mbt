@@ -57,9 +57,7 @@ async fn[X] with_attached_context(
   carried : @context.Context,
   f : async () -> X,
 ) -> X {
-  let previous = @context.attach(carried)
-  defer @context.detach(previous)
-  f()
+  @context.with_context_async(carried, f)
 }
 
 // Spawn a background task that starts with `context` (the current context

@@ -348,12 +348,13 @@ fn scoped_base_context(context? : @context.Context) -> @context.Context {
   }
 }
 
-// Start a scoped span and make it the current span. Returns the span and the
-// context that was current before the attach, so the caller can restore it
-// with `@context.detach`.
+// Start a scoped span and derive the context that installs it as the current
+// span. The caller scopes that context with `@context.with_context` or
+// `@context.with_context_async` so leaked attachments inside the callback are
+// discarded together with the scope.
 
 ///|
-fn Tracer::enter_scoped_span(
+fn Tracer::start_scoped_span_and_context(
   self : Tracer,
   name : String,
   context? : @context.Context,
@@ -373,8 +374,7 @@ fn Tracer::enter_scoped_span(
     start_time_unix_nano?,
   )
   let base = scoped_base_context(context?)
-  let previous = @context.attach(base.with_span(span.context()))
-  (span, previous)
+  (span, base.with_span(span.context()))
 }
 
 // Run `f` with a new span that becomes the current span for the duration of
@@ -401,7 +401,7 @@ pub fn[X] Tracer::with_span(
   links? : Array[SpanLink],
   start_time_unix_nano? : Int64,
 ) -> X raise {
-  let (span, previous) = self.enter_scoped_span(
+  let (span, scoped_context) = self.start_scoped_span_and_context(
     name,
     context?,
     kind?,
@@ -410,14 +410,15 @@ pub fn[X] Tracer::with_span(
     links?,
     start_time_unix_nano?,
   )
-  defer @context.detach(previous)
-  defer span.end()
-  f(span) catch {
-    (error : Error) => {
-      record_raised_error(span, error)
-      raise error
+  @context.with_context(scoped_context, () => {
+    defer span.end()
+    f(span) catch {
+      (error : Error) => {
+        record_raised_error(span, error)
+        raise error
+      }
     }
-  }
+  })
 }
 
 // Record an error raised by a scoped callback. The HTTP instrumentation
@@ -456,7 +457,7 @@ pub async fn[X] Tracer::with_span_async(
   links? : Array[SpanLink],
   start_time_unix_nano? : Int64,
 ) -> X {
-  let (span, previous) = self.enter_scoped_span(
+  let (span, scoped_context) = self.start_scoped_span_and_context(
     name,
     context?,
     kind?,
@@ -465,14 +466,15 @@ pub async fn[X] Tracer::with_span_async(
     links?,
     start_time_unix_nano?,
   )
-  defer @context.detach(previous)
-  defer span.end()
-  f(span) catch {
-    (error : Error) => {
-      record_raised_error(span, error)
-      raise error
+  @context.with_context_async(scoped_context, async fn() {
+    defer span.end()
+    f(span) catch {
+      (error : Error) => {
+        record_raised_error(span, error)
+        raise error
+      }
     }
-  }
+  })
 }
 
 // Start a new root span with no parent.

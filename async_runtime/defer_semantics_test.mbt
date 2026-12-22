@@ -24,3 +24,29 @@ async test "defer runs when an awaited async call raises" {
   assert_true(caught.val)
   assert_eq(@context.current_context().value("scoped_runner"), None)
 }
+
+///|
+async test "with_context_async restores context and discards leaked attach" {
+  let slot : Ref[String] = Ref("root")
+  let backend = async_leaked_attach_backend(slot)
+  let original = @context.set_context_storage(backend)
+  defer @context.set_context_storage(original) |> ignore
+  let leaked : Ref[@context.Context?] = Ref(None)
+  @context.with_context_async(
+    @context.Context::root().with_value("backend", "scope"),
+    async fn() {
+      @async.sleep(0)
+      leaked.val = Some(
+        @context.attach(@context.Context::root().with_value("backend", "inner")),
+      )
+    },
+  )
+  assert_eq(slot.val, "root")
+  let later = @context.attach(
+    @context.Context::root().with_value("backend", "later"),
+  )
+  @context.detach(later)
+  assert_eq(slot.val, "root")
+  @context.detach(leaked.val.unwrap())
+  assert_eq(slot.val, "root")
+}

@@ -2372,72 +2372,72 @@ async fn serve_call(
   // Install the extracted request context for the handler even when tracing
   // is disabled: the incoming parent span and baggage remain visible, and the
   // server task's own ambient context cannot leak into the request.
-  let attached = @context.attach(
-    match span {
-      Some(server_span) => parent_context.with_span(server_span.context())
-      None => parent_context
-    },
-  )
-  defer @context.detach(attached)
-  defer {
-    match span {
-      Some(server_span) => {
-        match request_capture {
-          Some(capture) => capture.record_request(request.headers, server_span)
-          None =>
-            @http_header_capture.HeaderCapture::from_env(
-              @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
-            ).record_request(request.headers, server_span)
-        }
-        match call.pending_response_headers {
-          Some(response_headers) =>
-            match response_capture {
-              Some(capture) =>
-                capture.record_response(response_headers, server_span)
-              None =>
-                @http_header_capture.HeaderCapture::from_env(
-                  @http_header_capture.ENV_SERVER_RESPONSE_HEADERS,
-                ).record_response(response_headers, server_span)
-            }
-          None => ()
-        }
-      }
-      None => ()
-    }
-    end_span(span)
+  let scoped_context = match span {
+    Some(server_span) => parent_context.with_span(server_span.context())
+    None => parent_context
   }
-  let outcome = Ok(handler(call)) catch { error => Err(error) }
-  // A handler that asked to close the connection without responding leaves
-  // no response to wait for: close the socket now. (When it did respond,
-  // `respond` has already closed the socket.)
-  if call.connection_closed && !call.responded {
-    call.connection.close()
-  }
-  match outcome {
-    Ok(_) => call
-    Err(error) => {
+  @context.with_context_async(scoped_context, async fn() {
+    defer {
       match span {
         Some(server_span) => {
-          let message = @debug.to_string(error)
-          let existing_error_type = server_span
-            .attributes()
-            .get(@sdk.ERROR_TYPE)
-          match existing_error_type {
-            Some(_) => ()
+          match request_capture {
+            Some(capture) =>
+              capture.record_request(request.headers, server_span)
             None =>
-              server_span.set_attribute(
-                @sdk.ERROR_TYPE,
-                @sdk.StringValue(error.to_string()),
-              )
+              @http_header_capture.HeaderCapture::from_env(
+                @http_header_capture.ENV_SERVER_REQUEST_HEADERS,
+              ).record_request(request.headers, server_span)
           }
-          server_span.set_status(@api.StatusCode::Error, description=message)
-          server_span.record_exception(error, escaped=true)
+          match call.pending_response_headers {
+            Some(response_headers) =>
+              match response_capture {
+                Some(capture) =>
+                  capture.record_response(response_headers, server_span)
+                None =>
+                  @http_header_capture.HeaderCapture::from_env(
+                    @http_header_capture.ENV_SERVER_RESPONSE_HEADERS,
+                  ).record_response(response_headers, server_span)
+              }
+            None => ()
+          }
         }
         None => ()
       }
-      raise error
+      end_span(span)
     }
-  }
+    let outcome = Ok(handler(call)) catch { error => Err(error) }
+    // A handler that asked to close the connection without responding leaves
+    // no response to wait for: close the socket now. (When it did respond,
+    // `respond` has already closed the socket.)
+    if call.connection_closed && !call.responded {
+      call.connection.close()
+    }
+    match outcome {
+      Ok(_) => call
+      Err(error) => {
+        match span {
+          Some(server_span) => {
+            let message = @debug.to_string(error)
+            let existing_error_type = server_span
+              .attributes()
+              .get(@sdk.ERROR_TYPE)
+            match existing_error_type {
+              Some(_) => ()
+              None =>
+                server_span.set_attribute(
+                  @sdk.ERROR_TYPE,
+                  @sdk.StringValue(error.to_string()),
+                )
+            }
+            server_span.set_status(@api.StatusCode::Error, description=message)
+            server_span.record_exception(error, escaped=true)
+          }
+          None => ()
+        }
+        raise error
+      }
+    }
+  })
 }
 
 // Host part of a socket address, without the port and without the IPv6

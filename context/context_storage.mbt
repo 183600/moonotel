@@ -137,6 +137,32 @@ pub fn detach(previous : Context) -> Unit {
   }
 }
 
+// Restore a scoped context and discard attachments leaked inside the scope.
+
+///|
+fn restore_context_scope(
+  backend : ContextStorage,
+  previous : Context,
+  existing : Array[(Context, Context, ContextStorage)],
+) -> Unit {
+  (backend.set)(previous)
+  // Any attachment left pending inside the scope was overwritten by the
+  // restore above. Forget those tokens without touching attachments from
+  // other backends or ones that existed before this scope started.
+  let kept : Array[(Context, Context, ContextStorage)] = []
+  for entry in pending_attachments {
+    if !pending_attachment_contains(existing, entry.0) &&
+      physical_equal(entry.2, backend) {
+      continue
+    }
+    kept.push(entry)
+  }
+  pending_attachments.clear()
+  for entry in kept {
+    pending_attachments.push(entry)
+  }
+}
+
 // Run `f` with `context` as the current context and restore the previous
 // context afterwards, even if `f` raises.
 
@@ -149,24 +175,19 @@ pub fn[X] with_context(context : Context, f : () -> X raise?) -> X raise? {
   let previous = (backend.current)()
   let existing = pending_attachments.copy()
   (backend.set)(context)
-  defer {
-    (backend.set)(previous)
-    // Any attachment left pending inside the scope was overwritten by the
-    // restore above. Forget those tokens without touching attachments from
-    // other backends or ones that existed before this scope started.
-    let kept : Array[(Context, Context, ContextStorage)] = []
-    for entry in pending_attachments {
-      if !pending_attachment_contains(existing, entry.0) &&
-        physical_equal(entry.2, backend) {
-        continue
-      }
-      kept.push(entry)
-    }
-    pending_attachments.clear()
-    for entry in kept {
-      pending_attachments.push(entry)
-    }
-  }
+  defer restore_context_scope(backend, previous, existing)
+  f()
+}
+
+// Async counterpart of `with_context`.
+
+///|
+pub async fn[X] with_context_async(context : Context, f : async () -> X) -> X {
+  let backend = storage.val
+  let previous = (backend.current)()
+  let existing = pending_attachments.copy()
+  (backend.set)(context)
+  defer restore_context_scope(backend, previous, existing)
   f()
 }
 

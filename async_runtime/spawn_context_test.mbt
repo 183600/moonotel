@@ -65,6 +65,31 @@ async test "spawn accepts an explicit context" {
 }
 
 ///|
+async test "spawn discards attach tokens leaked inside the child" {
+  let slot : Ref[String] = Ref("root")
+  let backend = async_leaked_attach_backend(slot)
+  let original = @context.set_context_storage(backend)
+  defer @context.set_context_storage(original) |> ignore
+  let leaked : Ref[@context.Context?] = Ref(None)
+  @async.with_task_group() <| group => {
+    let task = @async_runtime.spawn(group, () => {
+      leaked.val = Some(
+        @context.attach(@context.Context::root().with_value("backend", "inner")),
+      )
+    })
+    task.wait()
+  }
+  assert_eq(slot.val, "root")
+  let later = @context.attach(
+    @context.Context::root().with_value("backend", "later"),
+  )
+  @context.detach(later)
+  assert_eq(slot.val, "root")
+  @context.detach(leaked.val.unwrap())
+  assert_eq(slot.val, "root")
+}
+
+///|
 async test "setup_with_traces_exporter_none_installs_a_provider_without_exporter" {
   @env.set_env_var("OTEL_TRACES_EXPORTER", "none")
   @async.with_task_group() <| group => {

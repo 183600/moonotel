@@ -200,3 +200,40 @@ async test "with_span_async without a parent starts a root span" {
   assert_eq(exporter.spans.val.length(), 1)
   assert_eq(exporter.spans.val[0].parent_span_id.length(), 0)
 }
+
+///|
+fn async_leaked_attach_backend(slot : Ref[String]) -> @context.ContextStorage {
+  {
+    current: () => @context.Context::root().with_value("backend", slot.val),
+    set: context => {
+      slot.val = match context.value("backend") {
+        Some(value) => value
+        None => "root"
+      }
+    },
+  }
+}
+
+///|
+async test "with_span_async discards attach tokens leaked inside the callback" {
+  let slot : Ref[String] = Ref("root")
+  let backend = async_leaked_attach_backend(slot)
+  let original = @context.set_context_storage(backend)
+  defer @context.set_context_storage(original) |> ignore
+  let (provider, _exporter) = async_scope_provider()
+  let tracer = provider.get_tracer("with-span-async")
+  let leaked : Ref[@context.Context?] = Ref(None)
+  tracer.with_span_async("scoped", _span => {
+    leaked.val = Some(
+      @context.attach(@context.Context::root().with_value("backend", "inner")),
+    )
+  })
+  assert_eq(slot.val, "root")
+  let later = @context.attach(
+    @context.Context::root().with_value("backend", "later"),
+  )
+  @context.detach(later)
+  assert_eq(slot.val, "root")
+  @context.detach(leaked.val.unwrap())
+  assert_eq(slot.val, "root")
+}

@@ -585,7 +585,8 @@ are driven by `tick()` or by span completion, so a quiet application should call
 
 `Context` is an immutable chain carrying the current span and baggage entries
 (a string value plus optional W3C properties).
-`@context.with_context(ctx, fn() { ... })`, `attach` / `detach`, and
+`@context.with_context(ctx, fn() { ... })` and its async counterpart
+`@context.with_context_async(ctx, async fn() { ... })`, `attach` / `detach`, and
 `with_span_context` scope it. `Tracer::start_span_with_context` picks up the
 current context automatically. `attach` returns the previous context and
 `detach` restores it; treat the returned value as an opaque restore token and
