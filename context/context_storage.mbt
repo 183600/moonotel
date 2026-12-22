@@ -48,6 +48,19 @@ let storage : Ref[ContextStorage] = Ref({
 ///|
 let pending_attachments : Array[(Context, Context, ContextStorage)] = []
 
+///|
+fn pending_attachment_contains(
+  entries : Array[(Context, Context, ContextStorage)],
+  token : Context,
+) -> Bool {
+  for entry in entries {
+    if physical_equal(entry.0, token) {
+      return true
+    }
+  }
+  false
+}
+
 // Replace the storage backend and return the previous one (pass it back to
 // restore the default behavior). Intended for runtime integrations that can
 // scope the current context to a logical flow.
@@ -134,8 +147,26 @@ pub fn[X] with_context(context : Context, f : () -> X raise?) -> X raise? {
   // captured backend holding the scoped context forever.
   let backend = storage.val
   let previous = (backend.current)()
+  let existing = pending_attachments.copy()
   (backend.set)(context)
-  defer (backend.set)(previous)
+  defer {
+    (backend.set)(previous)
+    // Any attachment left pending inside the scope was overwritten by the
+    // restore above. Forget those tokens without touching attachments from
+    // other backends or ones that existed before this scope started.
+    let kept : Array[(Context, Context, ContextStorage)] = []
+    for entry in pending_attachments {
+      if !pending_attachment_contains(existing, entry.0) &&
+        physical_equal(entry.2, backend) {
+        continue
+      }
+      kept.push(entry)
+    }
+    pending_attachments.clear()
+    for entry in kept {
+      pending_attachments.push(entry)
+    }
+  }
   f()
 }
 
