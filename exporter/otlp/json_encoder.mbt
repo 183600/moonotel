@@ -197,12 +197,7 @@ fn json_hex_pair_of(value : Int32) -> UInt32 {
   if value >= 0 && value < 256 {
     json_hex_pairs.unsafe_get(value)
   } else {
-    let hi = value >> 4
-    let hi_char = if hi >= 0 && hi < 16 {
-      json_hex_digits.unsafe_get(hi).to_int()
-    } else {
-      0x30
-    }
+    let hi_char = 0x30
     let lo_char = json_hex_digits.unsafe_get(value & 0x0F).to_int()
     (hi_char | (lo_char << 8)).reinterpret_as_uint()
   }

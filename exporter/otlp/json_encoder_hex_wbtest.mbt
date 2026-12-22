@@ -26,7 +26,9 @@ test "JSON hex encoding matches bytes_to_hex for every length" {
 
 ///|
 test "JSON hex encoding renders out-of-range values in the scalar fallback" {
-  let values : Array[Int32] = [256, 271, 512, 4095, -1, -256]
+  let values : Array[Int32] = [
+    256, 271, 272, 512, 4095, 65535, 65536, 2147483647, -1, -256, -2147483648,
+  ]
   for value in values {
     let sb = JsonBuf::new(1)
     json_write_hex_quoted(sb, [value])
