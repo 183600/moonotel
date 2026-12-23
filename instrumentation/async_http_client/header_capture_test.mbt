@@ -349,4 +349,67 @@ async test "client header capture follows the configured environment" {
     Some(@sdk.IntValue(6)),
   )
   assert_eq(data.attributes.get("http.response.header.x-reply"), None)
+  // A connection that fails before the HTTP client can mutate its header map
+  // must still capture the `Host` and default `User-Agent` the transport would
+  // have written. The Host value always comes from the URL authority, not a
+  // caller-supplied Host header.
+  @env.set_env_var(@http_header_capture.ENV_CLIENT_REQUEST_HEADERS, "*")
+  @env.unset_env_var(@http_header_capture.ENV_CLIENT_RESPONSE_HEADERS)
+  @env.unset_env_var(@http_header_capture.ENV_SANITIZE_FIELDS)
+  let (tracer, exporter) = test_tracer("client-header-capture-failed-connect")
+  let failed = try {
+    let _ = @async_http_client.get(
+      "http://127.0.0.1:0/fail",
+      headers={"Host": "caller.example"},
+      tracer~,
+      context=@context.Context::root(),
+    )
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
+  assert_eq(exporter.spans.val.length(), 1)
+  let data = exporter.spans.val[0]
+  assert_eq(
+    data.attributes.get(@sdk.USER_AGENT_ORIGINAL),
+    Some(@sdk.StringValue("moonbit-http-client/1.1")),
+  )
+  assert_eq(
+    data.attributes.get("http.request.header.host"),
+    Some(@sdk.StringArrayValue(["127.0.0.1:0"])),
+  )
+  assert_eq(
+    data.attributes.get("http.request.header.user-agent"),
+    Some(@sdk.StringArrayValue(["moonbit-http-client/1.1"])),
+  )
+  // A caller-supplied User-Agent is already in the map before connecting and
+  // is preserved; the transport still replaces the caller's Host.
+  let (tracer, exporter) = test_tracer("client-header-capture-failed-connect")
+  let failed = try {
+    let _ = @async_http_client.get(
+      "http://127.0.0.1:0/fail",
+      headers={"Host": "caller.example", "User-Agent": "custom-agent"},
+      tracer~,
+      context=@context.Context::root(),
+    )
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
+  assert_eq(exporter.spans.val.length(), 1)
+  let data = exporter.spans.val[0]
+  assert_eq(
+    data.attributes.get(@sdk.USER_AGENT_ORIGINAL),
+    Some(@sdk.StringValue("custom-agent")),
+  )
+  assert_eq(
+    data.attributes.get("http.request.header.host"),
+    Some(@sdk.StringArrayValue(["127.0.0.1:0"])),
+  )
+  assert_eq(
+    data.attributes.get("http.request.header.user-agent"),
+    Some(@sdk.StringArrayValue(["custom-agent"])),
+  )
 }

@@ -760,18 +760,26 @@ fn response_body_size_for_request(
 // `Content-Length`, drops `Transfer-Encoding` and adds `Accept-Encoding` and
 // request-body framing itself, without updating the caller's map. Header
 // capture must therefore describe this wire form, not the pre-send map.
+//
+// On a successful connection the transport mutates the header map with its
+// `Host` and default `User-Agent` before this helper runs. A connection
+// failure prevents that mutation, so `transport_host` supplies the authority
+// the transport would have written and restores the same defaults for the
+// captured request attempt.
 
 ///|
 fn wire_request_headers(
   headers : @http.Headers,
   request_body_size : Int32,
+  transport_host? : String,
 ) -> @http.Headers {
   let out : @http.Headers = Map(
     [],
-    capacity=map_capacity_for_entries(headers.length() + 2),
+    capacity=map_capacity_for_entries(headers.length() + 4),
   )
   let mut has_accept_encoding = false
   let mut has_content_length = false
+  let mut has_user_agent = false
   for key, value in headers {
     let name = key.to_string()
     if !is_valid_http_header_name(name) {
@@ -793,10 +801,33 @@ fn wire_request_headers(
     if lower == "transfer-encoding" {
       continue
     }
+    if lower == "host" && transport_host is Some(_) {
+      // The transport always replaces a caller-supplied Host with the request
+      // URL's authority, so the caller's spelling can never reach the wire.
+      continue
+    }
     if lower == "accept-encoding" {
       has_accept_encoding = true
     }
+    if lower == "user-agent" {
+      has_user_agent = true
+    }
     out.set(key, sanitize_wire_header_value(value))
+  }
+  match transport_host {
+    Some(host) => {
+      out.set(
+        @http.CaseInsensitiveString("host"),
+        sanitize_wire_header_value(host),
+      )
+      if !has_user_agent {
+        out.set(
+          @http.CaseInsensitiveString("user-agent"),
+          "moonbit-http-client/1.1",
+        )
+      }
+    }
+    None => ()
   }
   if !has_accept_encoding {
     out.set(@http.CaseInsensitiveString("accept-encoding"), "gzip,identity")
@@ -944,6 +975,28 @@ fn split_url_for_transport(url : String) -> (String, String) {
       (origin, target)
     }
     None => (url, "/")
+  }
+}
+
+// The authority (including any port) that `moonbitlang/async/http` writes as
+// the `Host` header for an origin produced by `split_url_for_transport`.
+// Other schemes and an absent authority never reach the transport's header
+// mutation, so they produce no synthetic Host value.
+
+///|
+fn transport_host_from_origin(origin : String) -> String? {
+  let prefix_len = if origin.has_prefix("http://") {
+    7
+  } else if origin.has_prefix("https://") {
+    8
+  } else {
+    return None
+  }
+  let host = origin[prefix_len:]
+  if host.length() == 0 {
+    None
+  } else {
+    Some(host.to_owned())
   }
 }
 
@@ -1174,8 +1227,15 @@ pub async fn request(
       // are not in the caller's map (`Host` and `User-Agent`) and its transport
       // filters/sanitizes the map while adding framing headers. Record the
       // wire form so the wildcard capture and `user_agent.original` describe
-      // what was actually sent, including on a failed request.
-      let wire_headers = wire_request_headers(sent_headers, request_size)
+      // what was actually sent, including on a failed request. A failed
+      // connection happens before the HTTP client mutates the map, so derive
+      // the authority from the origin the transport attempted to reach.
+      let (origin, _) = split_url_for_transport(url)
+      let wire_headers = match transport_host_from_origin(origin) {
+        Some(host) =>
+          wire_request_headers(sent_headers, request_size, transport_host=host)
+        None => wire_request_headers(sent_headers, request_size)
+      }
       let request_capture = @http_header_capture.HeaderCapture::from_env(
         @http_header_capture.ENV_CLIENT_REQUEST_HEADERS,
       )
