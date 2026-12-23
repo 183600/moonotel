@@ -360,7 +360,7 @@ async test "client header capture follows the configured environment" {
   let failed = try {
     let _ = @async_http_client.get(
       "http://127.0.0.1:0/fail",
-      headers={"Host": "caller.example"},
+      headers={ "Host": "caller.example" },
       tracer~,
       context=@context.Context::root(),
     )
@@ -389,7 +389,7 @@ async test "client header capture follows the configured environment" {
   let failed = try {
     let _ = @async_http_client.get(
       "http://127.0.0.1:0/fail",
-      headers={"Host": "caller.example", "User-Agent": "custom-agent"},
+      headers={ "Host": "caller.example", "User-Agent": "custom-agent" },
       tracer~,
       context=@context.Context::root(),
     )
