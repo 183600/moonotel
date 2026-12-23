@@ -303,6 +303,14 @@ test "parse_forwarded_node_rejects_ipvfuture_literals" {
 }
 
 ///|
+test "is_forwarded_ip_literal_accepts_ip_and_rejects_empty_or_ipvfuture" {
+  assert_true(is_forwarded_ip_literal("192.0.2.1"[:]))
+  assert_true(is_forwarded_ip_literal("2001:db8::1"[:]))
+  assert_false(is_forwarded_ip_literal("v1.foo"[:]))
+  assert_false(is_forwarded_ip_literal(""[:]))
+}
+
+///|
 test "effective_forwarded_client_prefers_forwarded_for" {
   assert_eq(
     effective_forwarded_client(

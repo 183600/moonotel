@@ -102,6 +102,14 @@ test "is_ipvfuture_literal requires a leading v" {
 }
 
 ///|
+test "is_ipvfuture_literal rejects malformed versions and suffixes" {
+  assert_false(is_ipvfuture_literal("v1ab"[:]))
+  assert_false(is_ipvfuture_literal("vG.a"[:]))
+  assert_false(is_ipvfuture_literal("v1.a@"[:]))
+  assert_false(is_ipvfuture_literal("v1.a b"[:]))
+}
+
+///|
 test "split_host_authority rejects malformed ipv6 literals" {
   assert_eq(split_host_authority("[::1", 80), None)
   assert_eq(split_host_authority("[::1]junk", 80), None)
