@@ -411,13 +411,30 @@ fn jf_check_any_value(
 }
 
 ///|
+fn jf_encodable_attribute_count(
+  attributes : Map[String, @sdk.AttributeValue],
+) -> Int32 {
+  let mut count = 0
+  for key, _ in attributes {
+    if key != "" {
+      count = count + 1
+    }
+  }
+  count
+}
+
+///|
 fn jf_check_attribute_list(
   items : Array[Json],
   attributes : Map[String, @sdk.AttributeValue],
+  expected_count : Int32,
 ) -> Unit raise {
-  assert_eq(items.length(), attributes.length())
+  assert_eq(items.length(), expected_count)
   for item in items {
     let key = jf_string(jf_member(item, "key"))
+    if key == "" {
+      abort("unexpected empty attribute key")
+    }
     match attributes.get(key) {
       Some(expected) => jf_check_any_value(jf_member(item, "value"), expected)
       None => abort("unexpected attribute: " + key)
@@ -430,14 +447,16 @@ fn jf_check_attributes(
   json_value : Json,
   attributes : Map[String, @sdk.AttributeValue],
 ) -> Unit raise {
-  if attributes.length() == 0 {
-    // Empty attribute maps are not written at all.
+  let expected_count = jf_encodable_attribute_count(attributes)
+  if expected_count == 0 {
+    // Empty attribute lists are not written at all.
     assert_false(jf_has_member(json_value, "attributes"))
     return
   }
   jf_check_attribute_list(
     jf_array(jf_member(json_value, "attributes")),
     attributes,
+    expected_count,
   )
 }
 
@@ -498,9 +517,10 @@ fn jf_check_resource(
     jf_check_attribute_list(
       jf_array(jf_member(json_resource, "attributes")),
       resource,
+      jf_encodable_attribute_count(resource),
     )
   } else {
-    assert_eq(resource.length(), 0)
+    assert_eq(jf_encodable_attribute_count(resource), 0)
   }
 }
 

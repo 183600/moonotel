@@ -580,6 +580,11 @@ fn json_write_attributes(
   sb.write_char('[')
   let mut first = true
   for key, value in attributes {
+    // Empty attribute keys are invalid in the OpenTelemetry data model and
+    // are omitted even when a caller constructs `SpanData` manually.
+    if key == "" {
+      continue
+    }
     if !first {
       sb.write_char(',')
     }
@@ -591,6 +596,22 @@ fn json_write_attributes(
     sb.write_char('}')
   }
   sb.write_char(']')
+}
+
+// Whether a map contains at least one attribute that will be written. Empty
+// keys are invalid and ignored, so a map containing only those is equivalent
+// to an absent attribute list.
+
+///|
+fn has_encodable_attribute(
+  attributes : Map[String, @sdk.AttributeValue],
+) -> Bool {
+  for key, _ in attributes {
+    if key != "" {
+      return true
+    }
+  }
+  false
 }
 
 // Append the `resource` message.
@@ -620,7 +641,7 @@ fn json_write_scope(
     sb.write_bytes(b",\"version\":")
     json_write_escaped(sb, version)
   }
-  if attributes.length() > 0 {
+  if has_encodable_attribute(attributes) {
     sb.write_bytes(b",\"attributes\":")
     json_write_attributes(sb, attributes)
   }
@@ -635,7 +656,7 @@ fn json_write_event(sb : JsonBuf, event : @sdk.SpanEvent) -> Unit {
   json_write_uint64_string(sb, event.time_unix_nano.reinterpret_as_uint64())
   sb.write_bytes(b",\"name\":")
   json_write_escaped(sb, event.name)
-  if event.attributes.length() > 0 {
+  if has_encodable_attribute(event.attributes) {
     sb.write_bytes(b",\"attributes\":")
     json_write_attributes(sb, event.attributes)
   }
@@ -670,7 +691,7 @@ fn json_write_link(sb : JsonBuf, link : @sdk.SpanLink) -> Unit {
     json_write_escaped(sb, tracestate)
     first = false
   }
-  if link.attributes.length() > 0 {
+  if has_encodable_attribute(link.attributes) {
     if !first {
       sb.write_char(',')
     }
@@ -744,7 +765,7 @@ fn json_write_span(sb : JsonBuf, data : @sdk.SpanData) -> Unit {
   )
   sb.write_bytes(b",\"endTimeUnixNano\":")
   json_write_uint64_string(sb, data.end_time_unix_nano.reinterpret_as_uint64())
-  if data.attributes.length() > 0 {
+  if has_encodable_attribute(data.attributes) {
     sb.write_bytes(b",\"attributes\":")
     json_write_attributes(sb, data.attributes)
   }

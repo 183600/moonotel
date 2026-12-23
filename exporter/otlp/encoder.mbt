@@ -295,8 +295,13 @@ fn encode_attributes(
   if attributes.length() == 0 {
     return
   }
-  // Iterate the attributes in insertion order.
+  // Iterate the attributes in insertion order. Empty keys are invalid in the
+  // OpenTelemetry data model and are omitted even when a caller constructs
+  // `SpanData` manually.
   for key, value in attributes {
+    if key == "" {
+      continue
+    }
     if !try_encode_scalar_attribute(writer, field, key, value) {
       let len_pos = writer.begin_message(field)
       writer.write_string_field(1, key)
@@ -508,7 +513,12 @@ fn resource_key_value(sb : StringBuilder, value : @sdk.AttributeValue) -> Unit {
 
 ///|
 fn resource_key(resource : Map[String, @sdk.AttributeValue]) -> String {
-  let entries : Array[(String, @sdk.AttributeValue)] = resource.to_array()
+  let entries : Array[(String, @sdk.AttributeValue)] = []
+  for key, value in resource {
+    if key != "" {
+      entries.push((key, value))
+    }
+  }
   entries.sort_by(fn(a, b) { a.0.compare(b.0) })
   let sb = StringBuilder()
   for entry in entries {
@@ -562,16 +572,24 @@ fn resources_equal(
   left : Map[String, @sdk.AttributeValue],
   right : Map[String, @sdk.AttributeValue],
 ) -> Bool {
-  if left.length() != right.length() {
-    return false
-  }
+  let mut left_count = 0
   for key, value in left {
+    if key == "" {
+      continue
+    }
+    left_count = left_count + 1
     match right.get(key) {
       Some(other) => if !attribute_values_equal(value, other) { return false }
       None => return false
     }
   }
-  true
+  let mut right_count = 0
+  for key, _ in right {
+    if key != "" {
+      right_count = right_count + 1
+    }
+  }
+  left_count == right_count
 }
 
 ///|

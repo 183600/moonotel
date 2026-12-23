@@ -167,7 +167,13 @@ fn pb_check_attributes(
   expected : Map[String, @sdk.AttributeValue],
 ) -> Unit raise {
   let entries = fields_of(fields, number)
-  assert_eq(entries.length(), expected.length())
+  let mut expected_count = 0
+  for key, _ in expected {
+    if key != "" {
+      expected_count = expected_count + 1
+    }
+  }
+  assert_eq(entries.length(), expected_count)
   let seen : Map[String, Bool] = Map([])
   for entry in entries {
     let kv = parse_fields(entry.payload)
@@ -175,6 +181,9 @@ fn pb_check_attributes(
     let key = first_of(kv, 1).unwrap()
     assert_eq(key.wire, 2)
     let key_text = key.payload |> @utf8.decode_lossy
+    if key_text == "" {
+      abort("unexpected empty attribute key")
+    }
     match expected.get(key_text) {
       Some(value) => {
         assert_false(seen.contains(key_text))
@@ -187,7 +196,7 @@ fn pb_check_attributes(
       None => abort("unexpected attribute: " + key_text)
     }
   }
-  assert_eq(seen.length(), expected.length())
+  assert_eq(seen.length(), expected_count)
 }
 
 ///|
