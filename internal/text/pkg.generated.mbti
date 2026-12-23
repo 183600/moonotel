@@ -1,0 +1,17 @@
+// Generated file, DON'T EDIT IT
+package "183600/moonotel/internal/text"
+
+// Values
+pub fn encode_utf8_lossy(StringView) -> Bytes
+
+pub fn has_unpaired_surrogate(StringView) -> Bool
+
+pub fn sanitize_utf16_surrogates(String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

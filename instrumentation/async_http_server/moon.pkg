@@ -10,6 +10,8 @@ import {
   "183600/moonotel/propagation",
   "183600/moonotel/sdk",
   "183600/moonotel/instrumentation/http_header_capture",
+  "183600/moonotel/internal/http_common",
+  "183600/moonotel/internal/text",
 }
 
 import {

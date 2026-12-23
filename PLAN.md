@@ -27,6 +27,8 @@
 | 修改 async OTLP 传输（gzip、重试、`Retry-After`） | `exporter/otlp_async/client.mbt` 及同目录测试 |
 | 修改 async setup、flush 或 spawn | `async_runtime/runtime.mbt`、`async_runtime/exporter.mbt` |
 | 修改 HTTP 埋点 | `instrumentation/async_http_client/`、`instrumentation/async_http_server/`、`instrumentation/http_header_capture/` |
+| 调整 HTTP 主机、URL 或 header 名称校验 | `internal/http_common/http_common.mbt`；各埋点包的 `shared_helpers.mbt` 保留私有兼容入口 |
+| 调整 lossy UTF-8 编码或 UTF-16 surrogate 清理 | `internal/text/text.mbt` |
 | 更新用户文档或维护说明 | `README.md`、`PLAN.md`、`sdk/readme_usage_test.mbt`、`readme_documented_usage_test.mbt` |
 
 ## 目录
@@ -88,6 +90,8 @@ MVP**，重点覆盖一条完整的链路：业务代码创建 span，SDK 采样
 | 层 | 包 | 职责 |
 | --- | --- | --- |
 | API | `api/` | `SpanContext`、`SpanKind`、`StatusCode` 等纯数据与校验 |
+| Internal | `internal/text/` | lossy UTF-8 编码与 UTF-16 surrogate 清理等共享文本 helper |
+| Internal | `internal/http_common/` | HTTP authority、URL 片段与 header 校验等共享 helper |
 | Context | `context/` | 不可变 `Context`、baggage、当前上下文存储 |
 | Propagation | `propagation/` | W3C `traceparent` / `tracestate`、`baggage`、carrier 与全局 propagator |
 | SDK | `sdk/` | provider、tracer、span、采样、ID 生成、processor、resource、环境配置 |
@@ -141,14 +145,17 @@ Collector / backend
 测试与白盒测试可以额外引入其他包）：
 
 ```text
+internal/text       -> core/encoding/utf8
+internal/http_common -> core/string
 api
 context             -> api
-propagation         -> api, context
-sdk                 -> api, context
-exporter/otlp       -> api, sdk
+propagation         -> api, context, internal/text
+sdk                 -> api, context, internal/text
+exporter/otlp       -> api, sdk, internal/http_common, internal/text
 exporter/otlp_async -> sdk, exporter/otlp
 async_runtime       -> context, sdk, exporter/otlp, exporter/otlp_async
-instrumentation/*   -> api, context, propagation, sdk, instrumentation/http_header_capture
+instrumentation/*   -> api, context, propagation, sdk, instrumentation/http_header_capture,
+                       internal/http_common, internal/text
 根包 facade         -> 上述核心包
 ```
 
@@ -192,6 +199,11 @@ instrumentation/*   -> api, context, propagation, sdk, instrumentation/http_head
   LICENSE
   .github/workflows/ci.yml     # 默认/native 检查与 hygiene
   otel.mbt                     # facade、setup、全局 provider
+  internal/
+    http_common/
+      http_common.mbt          # 共享 HTTP 主机/URL/header 校验
+    text/
+      text.mbt                 # 共享 lossy UTF-8 与 UTF-16 清理
   api/
     span_context.mbt
     span_kind.mbt
@@ -663,6 +675,8 @@ CI 同时运行默认与 native 目标，确保 async 埋点和 exporter 不只�
   后端不支持这些包。
 - 临时脚本和探针写到 `/tmp`，不要提交带 `zz_`、`tmp_`、`scratch`、`dbg` 或
   `probe` 前缀的文件。
+- 把私有辅助函数迁移到 `internal/*` 共享包时，在原子包保留同名、同签名的
+  薄 wrapper，避免现有 `*_wbtest.mbt` 和同包调用方失效。
 
 ## 9. 里程碑
 

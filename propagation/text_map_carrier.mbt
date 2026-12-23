@@ -314,7 +314,6 @@ pub fn TextMapCarrier::remove(self : TextMapCarrier, key : String) -> Unit {
   if ascii_case_insensitive_equal(key, traceparent_header_name()) {
     self.duplicate_traceparent = false
   }
-  self.entries.remove(key)
   // Collect the keys that match `key` case-insensitively, then remove them.
   let mut matches : Array[String]? = None
   if self.entries.length() > 0 {

@@ -476,6 +476,11 @@ transport, async runtime, and HTTP instrumentation packages enable `native` and
 | `183600/moonotel/instrumentation/http_header_capture` | Request and response header capture into span attributes | native+wasm |
 | `183600/moonotel` | Re-exports, `setup`, global provider helpers | all |
 
+Two implementation-only packages, `internal/http_common` and `internal/text`,
+hold validation and text helpers shared by the exporters and HTTP
+instrumentation. They are internal to this module and are not supported entry
+points; import the public packages listed above instead.
+
 ## Spans, sampling, and processing
 
 A recording span keeps its data readable after `end()`: the accessors return a

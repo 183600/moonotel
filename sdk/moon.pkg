@@ -1,6 +1,7 @@
 import {
   "183600/moonotel/api",
   "183600/moonotel/context",
+  "183600/moonotel/internal/text",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
   "moonbitlang/core/debug",

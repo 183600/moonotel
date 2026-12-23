@@ -1,0 +1,43 @@
+// Generated file, DON'T EDIT IT
+package "183600/moonotel/internal/http_common"
+
+// Values
+pub fn count_ipv6_side_groups(StringView, Bool) -> Int32
+
+pub fn has_invalid_reg_name_percent(StringView) -> Bool
+
+pub fn is_bracketed_ip_literal(StringView) -> Bool
+
+pub fn is_hex_code(Int32) -> Bool
+
+pub fn is_hex_group(StringView) -> Bool
+
+pub fn is_http_token_code(Int32) -> Bool
+
+pub fn is_ipv4_literal(StringView) -> Bool
+
+pub fn is_ipv4_octet(StringView) -> Bool
+
+pub fn is_ipvfuture_char(Int32) -> Bool
+
+pub fn is_ipvfuture_literal(StringView) -> Bool
+
+pub fn is_usable_content_length(String) -> Bool
+
+pub fn is_valid_http_header_name(StringView) -> Bool
+
+pub fn is_valid_ipv6_zone(StringView) -> Bool
+
+pub fn parse_port(StringView) -> Int32
+
+pub fn sanitize_wire_header_value(String) -> String
+
+pub fn trim_header_ows(StringView) -> StringView
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

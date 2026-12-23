@@ -261,44 +261,11 @@ pub fn request_size_limit_failure(limit : Int32) -> @sdk.ExportResult {
   @sdk.ExportFailure("OTLP request body exceeds the " + label + " limit")
 }
 
-// Whether a code unit is an HTTP token character (RFC 9110 `tchar`). Header
-// names must be non-empty tokens; names containing whitespace, `:`, control
-// characters or non-ASCII text cannot be sent as HTTP fields.
-
-///|
-fn is_http_token_code(code : Int32) -> Bool {
-  (code >= 0x30 && code <= 0x39) ||
-  (code >= 0x41 && code <= 0x5A) ||
-  (code >= 0x61 && code <= 0x7A) ||
-  code == 0x21 ||
-  (code >= 0x23 && code <= 0x27) ||
-  code == 0x2A ||
-  code == 0x2B ||
-  code == 0x2D ||
-  code == 0x2E ||
-  code == 0x5E ||
-  code == 0x5F ||
-  code == 0x60 ||
-  code == 0x7C ||
-  code == 0x7E
-}
-
 // Whether `name` is a valid HTTP header name (a non-empty RFC 9110 token).
 
 ///|
 pub fn is_valid_http_header_name(name : StringView) -> Bool {
-  let len = name.length()
-  if len == 0 {
-    return false
-  }
-  let mut i = 0
-  while i < len {
-    if !is_http_token_code(name.unsafe_get(i).to_int()) {
-      return false
-    }
-    i = i + 1
-  }
-  true
+  @http_common.is_valid_http_header_name(name)
 }
 
 // Whether `value` is well-formed UTF-16. A configured header is forwarded to
