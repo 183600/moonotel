@@ -251,7 +251,21 @@ pub fn TextMapCarrier::get_all(
 
 ///|
 fn TextMapCarrier::has_duplicate_traceparent(self : TextMapCarrier) -> Bool {
-  self.duplicate_traceparent
+  if self.duplicate_traceparent {
+    return true
+  }
+  let mut count = 0
+  if self.entries.length() > 0 {
+    for candidate, _ in self.entries {
+      if ascii_case_insensitive_equal(candidate, traceparent_header_name()) {
+        count += 1
+        if count > 1 {
+          return true
+        }
+      }
+    }
+  }
+  false
 }
 
 // Look up a header and combine repeated values into one comma-separated field
@@ -294,7 +308,7 @@ pub fn TextMapCarrier::set(
   // combined under a differently cased spelling, so drop every existing
   // `traceparent` value first instead of adding a second field next to it.
   if ascii_case_insensitive_equal(key, traceparent_header_name()) {
-    if self.duplicate_traceparent {
+    if self.has_duplicate_traceparent() {
       self.remove(key)
     }
     self.duplicate_traceparent = false
