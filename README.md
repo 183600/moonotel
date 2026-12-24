@@ -801,7 +801,10 @@ suppresses `X-Forwarded-For` and the attributes fall back to the immediate
 peer, so a client-supplied `X-Forwarded-For` cannot override a proxy's
 standardized header. Malformed `Forwarded#host` and `Forwarded#proto`
 values are ignored in favor of their `X-Forwarded-*` counterparts or the
-request target. Deployments should strip these headers from untrusted
+request target. An authority without an explicit port uses the default for
+`http` (80) or `https` (443); an unknown request-target scheme leaves
+`server.port` unset instead of assuming 80. Deployments should strip these
+headers from untrusted
 clients if the proxy does not overwrite them.
 
 - `set_route` records `http.route` and renames the span to `METHOD route`; an

@@ -1137,13 +1137,16 @@ fn set_host_attributes(
   match host {
     Some(host) => {
       // The authority may omit the port (`Host: example.com`) or carry an
-      // empty port (`Host: example.com:`). In both cases the scheme's default
-      // port is the port actually used, and the semantic conventions require
-      // `server.port` whenever `server.address` is recorded.
-      let default_port = if effective_request_scheme(headers, path) == "https" {
+      // empty port (`Host: example.com:`). For HTTP and HTTPS that means the
+      // scheme's default port; for an unknown scheme the default port is not
+      // known, so omit `server.port` instead of fabricating 80.
+      let scheme = effective_request_scheme(headers, path)
+      let default_port = if scheme == "https" {
         443
-      } else {
+      } else if scheme == "http" {
         80
+      } else {
+        -1
       }
       match split_host_authority(host, default_port) {
         Some((address, port)) =>
