@@ -169,8 +169,8 @@ fn ProtoWriter::write_tag(
   field : Int32,
   wire_type : Int32,
 ) -> Unit {
-  let tag = (field << 3) | wire_type
-  if tag >= 0 && tag < 0x80 {
+  let tag = (field.reinterpret_as_uint() << 3) | wire_type.reinterpret_as_uint()
+  if tag < 0x80 {
     if self.len + 1 > self.buf.length() {
       self.reserve(1)
     }

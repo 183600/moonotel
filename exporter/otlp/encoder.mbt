@@ -168,7 +168,7 @@ fn write_scalar_attribute_header(
   }
   let key_size = 1 + varint_size(key_len.to_uint64()) + key_len
   let kv_size = key_size + 1 + varint_size(any_size.to_uint64()) + any_size
-  let tag = (field << 3) | 2
+  let tag = (field.reinterpret_as_uint() << 3) | 2U
   let total = varint_size(tag.to_uint64()) +
     varint_size(kv_size.to_uint64()) +
     kv_size

@@ -54,6 +54,32 @@ test "proto writer fixed fields grow tight buffers" {
 }
 
 ///|
+test "proto writer encodes five byte tags without signed overflow" {
+  let tags = ProtoWriter::with_capacity(1)
+  tags.write_tag(268435456, 2)
+  tags.write_tag(536870911, 2)
+  assert_eq(tags.to_bytes(), b"\x82\x80\x80\x80\x08\xfa\xff\xff\xff\x0f")
+  let fields = ProtoWriter::with_capacity(1)
+  fields.write_varint_field(268435456, 1UL)
+  fields.write_fixed32_field(268435456, 0x04030201U)
+  fields.write_fixed64_field(268435456, 0x0807060504030201UL)
+  fields.write_string_field(536870911, "hi")
+  fields.write_bytes_from_int_array(536870911, [1, 2])
+  assert_eq(
+    fields.to_bytes(),
+    b"\x80\x80\x80\x80\x08\x01\x85\x80\x80\x80\x08\x01\x02\x03\x04\x81\x80\x80\x80\x08\x01\x02\x03\x04\x05\x06\x07\x08\xfa\xff\xff\xff\x0f\x02hi\xfa\xff\xff\xff\x0f\x02\x01\x02",
+  )
+  let scalar = ProtoWriter::with_capacity(18)
+  assert_true(
+    try_encode_scalar_attribute(scalar, 268435456, "k", @sdk.BoolValue(true)),
+  )
+  assert_eq(
+    scalar.to_bytes(),
+    b"\x82\x80\x80\x80\x08\x07\x0a\x01k\x12\x02\x10\x01",
+  )
+}
+
+///|
 test "proto writer fixed fields grow tight buffers for long tags" {
   let fixed32 = ProtoWriter::with_capacity(1)
   fixed32.write_fixed32_field(16, 0x04030201U)
