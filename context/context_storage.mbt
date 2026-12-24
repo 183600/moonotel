@@ -164,6 +164,40 @@ pub fn detach(previous : Context) -> Unit {
   }
 }
 
+// Discard pending attachments created by the current flow inside a scope by
+// following its installed-context chain back from `active`.
+
+///|
+fn discard_flow_attachments(
+  backend : ContextStorage,
+  active : Context,
+  existing : Array[(Context, Context, ContextStorage, Context)],
+) -> Unit {
+  let mut current = active
+  while true {
+    let mut found = -1
+    let mut reached_existing = false
+    let mut i = 0
+    while i < pending_attachments.length() {
+      let entry = pending_attachments.unsafe_get(i)
+      if physical_equal(entry.2, backend) && physical_equal(entry.3, current) {
+        if pending_attachment_contains(existing, entry.0) {
+          reached_existing = true
+        } else {
+          found = i
+        }
+        break
+      }
+      i = i + 1
+    }
+    if reached_existing || found < 0 {
+      break
+    }
+    let (_, previous_context, _, _) = pending_attachments.remove(found)
+    current = previous_context
+  }
+}
+
 // Restore a scoped context and discard attachments leaked inside the scope.
 
 ///|
@@ -171,22 +205,30 @@ fn restore_context_scope(
   backend : ContextStorage,
   previous : Context,
   existing : Array[(Context, Context, ContextStorage, Context)],
+  preserves_identity : Bool,
 ) -> Unit {
+  let active = (backend.current)()
   (backend.set)(previous)
-  // Any attachment left pending inside the scope was overwritten by the
-  // restore above. Forget those tokens without touching attachments from
-  // other backends or ones that existed before this scope started.
-  let kept : Array[(Context, Context, ContextStorage, Context)] = []
-  for entry in pending_attachments {
-    if !pending_attachment_contains(existing, entry.0) &&
-      physical_equal(entry.2, backend) {
-      continue
+  if preserves_identity {
+    // Walk only the attachment chain that ends in this flow's current
+    // context. A task-aware backend can concurrently attach in other flows on
+    // the same backend, and those entries must keep their pending tokens.
+    discard_flow_attachments(backend, active, existing)
+  } else {
+    // The backend reconstructs contexts instead of preserving the installed
+    // object identity, so only exclude entries that existed before the scope.
+    let kept : Array[(Context, Context, ContextStorage, Context)] = []
+    for entry in pending_attachments {
+      if !pending_attachment_contains(existing, entry.0) &&
+        physical_equal(entry.2, backend) {
+        continue
+      }
+      kept.push(entry)
     }
-    kept.push(entry)
-  }
-  pending_attachments.clear()
-  for entry in kept {
-    pending_attachments.push(entry)
+    pending_attachments.clear()
+    for entry in kept {
+      pending_attachments.push(entry)
+    }
   }
 }
 
@@ -202,7 +244,8 @@ pub fn[X] with_context(context : Context, f : () -> X raise?) -> X raise? {
   let previous = (backend.current)()
   let existing = pending_attachments.copy()
   (backend.set)(context)
-  defer restore_context_scope(backend, previous, existing)
+  let preserves_identity = physical_equal((backend.current)(), context)
+  defer restore_context_scope(backend, previous, existing, preserves_identity)
   f()
 }
 
@@ -214,7 +257,8 @@ pub async fn[X] with_context_async(context : Context, f : async () -> X) -> X {
   let previous = (backend.current)()
   let existing = pending_attachments.copy()
   (backend.set)(context)
-  defer restore_context_scope(backend, previous, existing)
+  let preserves_identity = physical_equal((backend.current)(), context)
+  defer restore_context_scope(backend, previous, existing, preserves_identity)
   f()
 }
 
