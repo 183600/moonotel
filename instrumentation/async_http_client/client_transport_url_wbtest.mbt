@@ -117,3 +117,38 @@ test "split_url_for_transport_drops_the_fragment_and_defaults_the_path" {
     ("http://example.com", "/?q=1"),
   )
 }
+
+///|
+test "transport_host_from_origin_supports_https_authorities" {
+  assert_eq(
+    transport_host_from_origin("https://example.com:8443"),
+    Some("example.com:8443"),
+  )
+  assert_eq(
+    transport_host_from_origin("https://[2001:db8::1]:4318"),
+    Some("[2001:db8::1]:4318"),
+  )
+  assert_eq(
+    transport_host_from_origin("http://example.com"),
+    Some("example.com"),
+  )
+  assert_eq(transport_host_from_origin("https://"), None)
+  assert_eq(transport_host_from_origin("HTTPS://example.com"), None)
+  assert_eq(transport_host_from_origin("ftp://example.com"), None)
+}
+
+///|
+test "wire_request_headers_uses_an_https_transport_host" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Host"), "caller.example"),
+  ])
+  let wire = wire_request_headers(headers, 0, transport_host="example.com:8443")
+  assert_eq(
+    wire.get(@http.CaseInsensitiveString("host")),
+    Some("example.com:8443"),
+  )
+  assert_eq(
+    wire.get(@http.CaseInsensitiveString("user-agent")),
+    Some("moonbit-http-client/1.1"),
+  )
+}
