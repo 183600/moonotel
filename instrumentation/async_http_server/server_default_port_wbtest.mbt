@@ -123,8 +123,5 @@ test "unknown scheme still records an explicit server port" {
     data.attributes.get(@sdk.SERVER_ADDRESS),
     Some(@sdk.StringValue("external.example.com")),
   )
-  assert_eq(
-    data.attributes.get(@sdk.SERVER_PORT),
-    Some(@sdk.IntValue(2121)),
-  )
+  assert_eq(data.attributes.get(@sdk.SERVER_PORT), Some(@sdk.IntValue(2121)))
 }
