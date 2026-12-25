@@ -252,9 +252,7 @@ pub fn detach(previous : Context) -> Unit {
     // concurrent flow's scope ends while still rejecting stale detaches.
     let current = (backend.current)()
     let active_matches = installed_matches(
-      current,
-      installed,
-      preserves_identity,
+      current, installed, preserves_identity,
     )
     if preserves_identity {
       if !active_matches {
@@ -272,8 +270,7 @@ pub fn detach(previous : Context) -> Unit {
     while newer < pending_attachments.length() {
       let entry = pending_attachments.unsafe_get(newer)
       if physical_equal(entry.2, backend) &&
-        (!active_matches ||
-        installed_matches(current, entry.3, entry.4)) {
+        (!active_matches || installed_matches(current, entry.3, entry.4)) {
         return
       }
       newer = newer + 1
