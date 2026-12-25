@@ -7,8 +7,10 @@
 //   - parent-id: 16 hex chars, all-zero is invalid
 //   - trace-flags: 2 hex chars, the sampled and random bits are kept
 //
-// Parsing is lenient about the case of hex fields other than the version, and
-// about extra fields for versions greater than `00`, as recommended by the
+// Parsing requires the version field to be lowercase hex. Version `00` headers
+// also require the IDs and flags in lowercase hex and reject extra fields; for
+// versions greater than `00`, the ID and flag fields accept either case and
+// extension fields after the flags are ignored, as recommended by the
 // specification.
 
 // Name of the `traceparent` header
