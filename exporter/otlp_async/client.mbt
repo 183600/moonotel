@@ -354,10 +354,17 @@ fn civil_time_seconds(
   minute : Int32,
   second : Int32,
 ) -> Int64? {
-  if day < 1 ||
+  if year < 0 ||
+    year > 9999 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
     day > days_in_month(year, month) ||
+    hour < 0 ||
     hour > 23 ||
+    minute < 0 ||
     minute > 59 ||
+    second < 0 ||
     second > 60 {
     return None
   }

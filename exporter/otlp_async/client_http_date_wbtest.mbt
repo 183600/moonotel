@@ -122,3 +122,21 @@ test "retry_after_millis_returns_the_delay_of_a_near_future_http_date" {
     None => fail("expected a positive delay from a near-future HTTP date")
   }
 }
+
+///|
+test "civil_time_seconds_rejects_out_of_range_fields" {
+  let invalid : Array[(Int32, Int32, Int32, Int32, Int32, Int32)] = [
+    (2024, 0, 1, 0, 0, 0),
+    (2024, 13, 1, 0, 0, 0),
+    (2024, 1, 1, -1, 0, 0),
+    (2024, 1, 1, 0, -1, 0),
+    (2024, 1, 1, 0, 0, -1),
+    (-1, 1, 1, 0, 0, 0),
+    (10000, 1, 1, 0, 0, 0),
+  ]
+  for fields in invalid {
+    let (year, month, day, hour, minute, second) = fields
+    assert_eq(civil_time_seconds(year, month, day, hour, minute, second), None)
+  }
+  assert_true(civil_time_seconds(2024, 2, 29, 23, 59, 60) is Some(_))
+}
