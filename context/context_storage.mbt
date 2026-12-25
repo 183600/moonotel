@@ -40,9 +40,9 @@ let storage : Ref[ContextStorage] = Ref({
 // context, the backend that served the matching `attach`, and the copy that
 // was installed into that backend, plus whether that backend preserves the
 // installed context's object identity and the active context scope that
-// created the attachment. Each token is a distinct copy of the
-// previous `Context` value marked as an attach token, and the installed copy
-// is likewise distinct, so two attaches that started from equal values still
+// created the attachment. Each token is a distinct copy of the previous
+// `Context` value marked as an attach token, and the installed copy is
+// likewise distinct, so two attaches that started from equal values still
 // have distinguishable tokens and installed contexts. Remembering the backend
 // here lets `detach` restore through that backend even if
 // `set_context_storage` swapped the process-wide backend in between (the same
@@ -101,6 +101,57 @@ fn pending_attachment_contains(
     }
   }
   false
+}
+
+// Compares the observable content of two contexts. A reconstructing backend
+// may return an equivalent copy instead of the exact installed Context, so
+// value matching is used when object identity is not preserved.
+
+///|
+fn contexts_equivalent(left : Context, right : Context) -> Bool {
+  let left_entries = left.baggage_entries()
+  let right_entries = right.baggage_entries()
+  if left_entries.length() != right_entries.length() {
+    return false
+  }
+  for i = 0; i < left_entries.length(); i = i + 1 {
+    let a = left_entries[i]
+    let b = right_entries[i]
+    if a.key != b.key ||
+      a.value != b.value ||
+      a.properties.length() != b.properties.length() {
+      return false
+    }
+    for j = 0; j < a.properties.length(); j = j + 1 {
+      if a.properties[j] != b.properties[j] {
+        return false
+      }
+    }
+  }
+  match (left.span_context(), right.span_context()) {
+    (None, None) => true
+    (Some(a), Some(b)) =>
+      a.is_valid() == b.is_valid() &&
+      a.is_remote() == b.is_remote() &&
+      a.trace_flags() == b.trace_flags() &&
+      a.tracestate() == b.tracestate() &&
+      a.trace_id() == b.trace_id() &&
+      a.span_id() == b.span_id()
+    _ => false
+  }
+}
+
+///|
+fn installed_matches(
+  current : Context,
+  installed : Context,
+  preserves_identity : Bool,
+) -> Bool {
+  if preserves_identity {
+    physical_equal(current, installed)
+  } else {
+    contexts_equivalent(current, installed)
+  }
 }
 
 // Replace the storage backend and return the previous one (pass it back to
@@ -192,13 +243,23 @@ pub fn detach(previous : Context) -> Unit {
     let preserves_identity = pending_attachments.unsafe_get(found).4
     let scope_id = pending_attachments.unsafe_get(found).5
     // The token's attachment is no longer the current context of this flow
-    // (for example a `with_context` scope overwrote it). Restoring its previous
-    // context here would clobber that newer context and consume the token;
-    // keep the entry so an in-order detach can still restore it later.
-    if preserves_identity && !physical_equal((backend.current)(), installed) {
-      return
-    }
-    if !preserves_identity && active_scope_id(backend) != scope_id {
+    // (for example a `with_context` scope overwrote it or a newer attachment
+    // replaced it). Restoring its previous context here would clobber that
+    // newer context and consume the token; keep the entry so an in-order
+    // detach can still restore it later. Identity-preserving backends can
+    // compare the installed object. Reconstructing backends also use
+    // observable context content, which lets an attachment survive after a
+    // concurrent flow's scope ends while still rejecting stale detaches.
+    let active_matches = installed_matches(
+      (backend.current)(),
+      installed,
+      preserves_identity,
+    )
+    if preserves_identity {
+      if !active_matches {
+        return
+      }
+    } else if !active_matches && active_scope_id(backend) != scope_id {
       return
     }
     // A newer attachment on the same backend in this execution flow is still
@@ -209,7 +270,7 @@ pub fn detach(previous : Context) -> Unit {
     let mut newer = found + 1
     while newer < pending_attachments.length() {
       if physical_equal(pending_attachments.unsafe_get(newer).2, backend) &&
-        !physical_equal((backend.current)(), installed) {
+        !active_matches {
         return
       }
       newer = newer + 1
@@ -239,7 +300,8 @@ fn discard_flow_attachments(
     let mut i = 0
     while i < pending_attachments.length() {
       let entry = pending_attachments.unsafe_get(i)
-      if physical_equal(entry.2, backend) && physical_equal(entry.3, current) {
+      if physical_equal(entry.2, backend) &&
+        installed_matches(current, entry.3, entry.4) {
         if pending_attachment_contains(existing, entry.0) {
           reached_existing = true
         } else {
@@ -264,31 +326,15 @@ fn restore_context_scope(
   backend : ContextStorage,
   previous : Context,
   existing : Array[(Context, Context, ContextStorage, Context, Bool, UInt64)],
-  preserves_identity : Bool,
 ) -> Unit {
   let active = (backend.current)()
   (backend.set)(previous)
-  if preserves_identity {
-    // Walk only the attachment chain that ends in this flow's current
-    // context. A task-aware backend can concurrently attach in other flows on
-    // the same backend, and those entries must keep their pending tokens.
-    discard_flow_attachments(backend, active, existing)
-  } else {
-    // The backend reconstructs contexts instead of preserving the installed
-    // object identity, so only exclude entries that existed before the scope.
-    let kept : Array[(Context, Context, ContextStorage, Context, Bool, UInt64)] = []
-    for entry in pending_attachments {
-      if !pending_attachment_contains(existing, entry.0) &&
-        physical_equal(entry.2, backend) {
-        continue
-      }
-      kept.push(entry)
-    }
-    pending_attachments.clear()
-    for entry in kept {
-      pending_attachments.push(entry)
-    }
-  }
+  // Walk only the attachment chain that ends in this flow's current context.
+  // A task-aware backend can concurrently attach in other flows on the same
+  // backend, and those entries must keep their pending tokens. For an
+  // identity-preserving backend the chain is matched by object identity; a
+  // reconstructing backend falls back to observable context content.
+  discard_flow_attachments(backend, active, existing)
 }
 
 // Run `f` with `context` as the current context and restore the previous
@@ -305,9 +351,8 @@ pub fn[X] with_context(context : Context, f : () -> X raise?) -> X raise? {
   let previous = (backend.current)()
   let existing = pending_attachments.copy()
   (backend.set)(context)
-  let preserves_identity = physical_equal((backend.current)(), context)
   defer {
-    restore_context_scope(backend, previous, existing, preserves_identity)
+    restore_context_scope(backend, previous, existing)
     deactivate_scope(scope_id)
   }
   f()
@@ -323,9 +368,8 @@ pub async fn[X] with_context_async(context : Context, f : async () -> X) -> X {
   let previous = (backend.current)()
   let existing = pending_attachments.copy()
   (backend.set)(context)
-  let preserves_identity = physical_equal((backend.current)(), context)
   defer {
-    restore_context_scope(backend, previous, existing, preserves_identity)
+    restore_context_scope(backend, previous, existing)
     deactivate_scope(scope_id)
   }
   f()
