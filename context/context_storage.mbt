@@ -250,8 +250,9 @@ pub fn detach(previous : Context) -> Unit {
     // compare the installed object. Reconstructing backends also use
     // observable context content, which lets an attachment survive after a
     // concurrent flow's scope ends while still rejecting stale detaches.
+    let current = (backend.current)()
     let active_matches = installed_matches(
-      (backend.current)(),
+      current,
       installed,
       preserves_identity,
     )
@@ -269,8 +270,10 @@ pub fn detach(previous : Context) -> Unit {
     // attachments in other flows while this flow still holds `installed`.
     let mut newer = found + 1
     while newer < pending_attachments.length() {
-      if physical_equal(pending_attachments.unsafe_get(newer).2, backend) &&
-        !active_matches {
+      let entry = pending_attachments.unsafe_get(newer)
+      if physical_equal(entry.2, backend) &&
+        (!active_matches ||
+        installed_matches(current, entry.3, entry.4)) {
         return
       }
       newer = newer + 1

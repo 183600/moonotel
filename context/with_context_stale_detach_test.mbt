@@ -46,3 +46,31 @@ test "detach_inside_with_context_preserves_scope_on_non_identity_backend" {
   @context.detach(outer)
   assert_eq(slot.val, "root")
 }
+
+///|
+test "stale_detach_keeps_newer_equal_content_attachment_on_non_identity_backend" {
+  let slot : Ref[String] = Ref("root")
+  let backend : @context.ContextStorage = {
+    current: () => @context.Context::root().with_value("backend", slot.val),
+    set: context => {
+      slot.val = match context.value("backend") {
+        Some(value) => value
+        None => "root"
+      }
+    },
+  }
+  let original = @context.set_context_storage(backend)
+  defer @context.set_context_storage(original) |> ignore
+  let outer = @context.attach(
+    @context.Context::root().with_value("backend", "same"),
+  )
+  let inner = @context.attach(
+    @context.Context::root().with_value("backend", "same"),
+  )
+  @context.detach(outer)
+  assert_eq(slot.val, "same")
+  @context.detach(inner)
+  assert_eq(slot.val, "same")
+  @context.detach(outer)
+  assert_eq(slot.val, "root")
+}
