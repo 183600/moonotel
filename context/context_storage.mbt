@@ -54,7 +54,7 @@ let pending_attachments : Array[
 ] = []
 
 ///|
-let active_context_scopes : Array[(ContextStorage, UInt64, Context)] = []
+let active_context_scopes : Array[(ContextStorage, UInt64, Context, Bool)] = []
 
 ///|
 let scope_counter : Ref[UInt64] = Ref(0)
@@ -66,12 +66,37 @@ fn next_scope_id() -> UInt64 {
 }
 
 ///|
-fn active_scope_id(backend : ContextStorage) -> UInt64 {
+fn scope_context_matches(
+  current : Context,
+  scope_context : Context,
+  preserves_identity : Bool,
+) -> Bool {
+  if preserves_identity {
+    physical_equal(current, scope_context)
+  } else {
+    contexts_equivalent(current, scope_context)
+  }
+}
+
+///|
+fn active_scope_id(backend : ContextStorage, previous : Context) -> UInt64 {
   let mut i = active_context_scopes.length() - 1
   while i >= 0 {
-    let entry = active_context_scopes.unsafe_get(i)
-    if physical_equal(entry.0, backend) {
-      return entry.1
+    let scope = active_context_scopes.unsafe_get(i)
+    if physical_equal(scope.0, backend) {
+      if scope_context_matches(previous, scope.2, scope.3) {
+        return scope.1
+      }
+      let mut j = pending_attachments.length() - 1
+      while j >= 0 {
+        let entry = pending_attachments.unsafe_get(j)
+        if physical_equal(entry.2, backend) &&
+          entry.5 == scope.1 &&
+          installed_matches(previous, entry.3, scope.3) {
+          return scope.1
+        }
+        j = j - 1
+      }
     }
     i = i - 1
   }
@@ -235,8 +260,8 @@ pub fn current_context() -> Context {
 ///|
 pub fn attach(context : Context) -> Context {
   let backend = storage.val
-  let scope_id = active_scope_id(backend)
   let previous = (backend.current)()
+  let scope_id = active_scope_id(backend, previous)
   // Install a distinct identity while preserving the exact Context value.
   // `detach` compares the backend's current context with this copy to tell a
   // newer attachment in another task-aware flow from a newer attachment in
@@ -371,34 +396,26 @@ pub fn detach(previous : Context) -> Unit {
   }
 }
 
-// Discard pending attachments created by the current flow inside a scope by
-// following its installed-context chain back from `active`.
+// Discard pending attachments created by this scope. Attachments are tagged
+// with the scope that created them, so concurrent flows using equal contexts
+// on a reconstructing backend keep their tokens.
 
 ///|
-fn discard_flow_attachments(
+fn discard_scope_attachments(
   backend : ContextStorage,
-  active : Context,
+  scope_id : UInt64,
   existing : Array[(Context, Context, ContextStorage, Context, Bool, UInt64)],
 ) -> Unit {
-  let mut current = active
-  while true {
-    let mut found = -1
-    let mut i = 0
-    while i < pending_attachments.length() {
-      let entry = pending_attachments.unsafe_get(i)
-      if physical_equal(entry.2, backend) &&
-        installed_matches(current, entry.3, entry.4) &&
-        !pending_attachment_contains(existing, entry.0) {
-        found = i
-        break
-      }
+  let mut i = 0
+  while i < pending_attachments.length() {
+    let entry = pending_attachments.unsafe_get(i)
+    if physical_equal(entry.2, backend) &&
+      entry.5 == scope_id &&
+      !pending_attachment_contains(existing, entry.0) {
+      let _ = pending_attachments.remove(i)
+    } else {
       i = i + 1
     }
-    if found < 0 {
-      break
-    }
-    let (_, previous_context, _, _, _, _) = pending_attachments.remove(found)
-    current = previous_context
   }
 }
 
@@ -407,17 +424,12 @@ fn discard_flow_attachments(
 ///|
 fn restore_context_scope(
   backend : ContextStorage,
+  scope_id : UInt64,
   previous : Context,
   existing : Array[(Context, Context, ContextStorage, Context, Bool, UInt64)],
 ) -> Unit {
-  let active = (backend.current)()
   (backend.set)(previous)
-  // Walk only the attachment chain that ends in this flow's current context.
-  // A task-aware backend can concurrently attach in other flows on the same
-  // backend, and those entries must keep their pending tokens. For an
-  // identity-preserving backend the chain is matched by object identity; a
-  // reconstructing backend falls back to observable context content.
-  discard_flow_attachments(backend, active, existing)
+  discard_scope_attachments(backend, scope_id, existing)
 }
 
 // Run `f` with `context` as the current context and restore the previous
@@ -430,12 +442,13 @@ pub fn[X] with_context(context : Context, f : () -> X raise?) -> X raise? {
   // captured backend holding the scoped context forever.
   let backend = storage.val
   let scope_id = next_scope_id()
-  active_context_scopes.push((backend, scope_id, context))
   let previous = (backend.current)()
   let existing = pending_attachments.copy()
   (backend.set)(context)
+  let preserves_identity = physical_equal((backend.current)(), context)
+  active_context_scopes.push((backend, scope_id, context, preserves_identity))
   defer {
-    restore_context_scope(backend, previous, existing)
+    restore_context_scope(backend, scope_id, previous, existing)
     deactivate_scope(scope_id)
   }
   f()
@@ -447,12 +460,13 @@ pub fn[X] with_context(context : Context, f : () -> X raise?) -> X raise? {
 pub async fn[X] with_context_async(context : Context, f : async () -> X) -> X {
   let backend = storage.val
   let scope_id = next_scope_id()
-  active_context_scopes.push((backend, scope_id, context))
   let previous = (backend.current)()
   let existing = pending_attachments.copy()
   (backend.set)(context)
+  let preserves_identity = physical_equal((backend.current)(), context)
+  active_context_scopes.push((backend, scope_id, context, preserves_identity))
   defer {
-    restore_context_scope(backend, previous, existing)
+    restore_context_scope(backend, scope_id, previous, existing)
     deactivate_scope(scope_id)
   }
   f()
