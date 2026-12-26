@@ -242,6 +242,13 @@ pub fn detach(previous : Context) -> Unit {
     let installed = pending_attachments.unsafe_get(found).3
     let preserves_identity = pending_attachments.unsafe_get(found).4
     let scope_id = pending_attachments.unsafe_get(found).5
+    // A different `with_context` scope is currently active on this backend.
+    // Even if its context equals the installed value, detaching an older token
+    // must not restore over the scope.
+    let current_scope_id = active_scope_id(backend)
+    if current_scope_id != 0 && current_scope_id != scope_id {
+      return
+    }
     // The token's attachment is no longer the current context of this flow
     // (for example a `with_context` scope overwrote it or a newer attachment
     // replaced it). Restoring its previous context here would clobber that
@@ -258,7 +265,7 @@ pub fn detach(previous : Context) -> Unit {
       if !active_matches {
         return
       }
-    } else if !active_matches && active_scope_id(backend) != scope_id {
+    } else if !active_matches && current_scope_id != scope_id {
       return
     }
     // A newer attachment on the same backend in this execution flow is still
