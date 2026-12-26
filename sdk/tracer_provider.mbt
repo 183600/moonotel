@@ -733,8 +733,8 @@ pub fn global_tracer(
 pub fn shutdown_global_tracer_provider() -> Unit {
   match global_provider.val {
     Some(provider) => {
-      provider.shutdown()
       global_provider.val = None
+      provider.shutdown()
     }
     None => ()
   }
