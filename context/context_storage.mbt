@@ -54,7 +54,7 @@ let pending_attachments : Array[
 ] = []
 
 ///|
-let active_context_scopes : Array[(ContextStorage, UInt64)] = []
+let active_context_scopes : Array[(ContextStorage, UInt64, Context)] = []
 
 ///|
 let scope_counter : Ref[UInt64] = Ref(0)
@@ -299,11 +299,25 @@ pub fn detach(previous : Context) -> Unit {
     let installed = pending_attachments.unsafe_get(found).3
     let preserves_identity = pending_attachments.unsafe_get(found).4
     let scope_id = pending_attachments.unsafe_get(found).5
+    let current = (backend.current)()
     // A different `with_context` scope is currently active on this backend.
-    // Even if its context equals the installed value, detaching an older token
-    // must not restore over the scope.
-    let current_scope_id = active_scope_id(backend)
-    if current_scope_id != 0 && current_scope_id != scope_id {
+    // When the current context is that scope's context, detaching an older
+    // token must not restore over it even if the scope content equals the
+    // installed value. An unrelated scope in another flow leaves this flow's
+    // installed context current and does not block detach.
+    let mut scope_owns_current = false
+    let mut scope_index = 0
+    while scope_index < active_context_scopes.length() {
+      let scope = active_context_scopes.unsafe_get(scope_index)
+      if physical_equal(scope.0, backend) &&
+        scope.1 != scope_id &&
+        contexts_equivalent(current, scope.2) {
+        scope_owns_current = true
+        break
+      }
+      scope_index = scope_index + 1
+    }
+    if scope_owns_current {
       return
     }
     // The token's attachment is no longer the current context of this flow
@@ -314,7 +328,6 @@ pub fn detach(previous : Context) -> Unit {
     // compare the installed object. Reconstructing backends also use
     // observable context content, which lets an attachment survive after a
     // concurrent flow's scope ends while still rejecting stale detaches.
-    let current = (backend.current)()
     let active_matches = installed_matches(
       current, installed, preserves_identity,
     )
@@ -412,7 +425,7 @@ pub fn[X] with_context(context : Context, f : () -> X raise?) -> X raise? {
   // captured backend holding the scoped context forever.
   let backend = storage.val
   let scope_id = next_scope_id()
-  active_context_scopes.push((backend, scope_id))
+  active_context_scopes.push((backend, scope_id, context))
   let previous = (backend.current)()
   let existing = pending_attachments.copy()
   (backend.set)(context)
@@ -429,7 +442,7 @@ pub fn[X] with_context(context : Context, f : () -> X raise?) -> X raise? {
 pub async fn[X] with_context_async(context : Context, f : async () -> X) -> X {
   let backend = storage.val
   let scope_id = next_scope_id()
-  active_context_scopes.push((backend, scope_id))
+  active_context_scopes.push((backend, scope_id, context))
   let previous = (backend.current)()
   let existing = pending_attachments.copy()
   (backend.set)(context)
