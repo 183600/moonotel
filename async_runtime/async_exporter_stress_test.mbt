@@ -1,5 +1,5 @@
 ///|
-async test "tmp async exporter stress concurrent producers and flushes" {
+async test "async exporter stress concurrent producers and flushes" {
   @async.with_task_group() <| outer => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
     let port = server.addr.port()
@@ -21,7 +21,9 @@ async test "tmp async exporter stress concurrent producers and flushes" {
     let dropped : Ref[UInt64] = Ref(0UL)
     @async.with_task_group() <| group => {
       let exporter = @async_runtime.OtlpHttpAsyncSpanExporter::new(
-        config, group, max_queue_size=4,
+        config,
+        group,
+        max_queue_size=4,
       )
       let provider = @sdk.TracerProviderSdk::new(service_name="stress-marker").with_span_processor(
         @sdk.SimpleSpanProcessor::new(exporter),

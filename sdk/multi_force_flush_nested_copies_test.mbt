@@ -4,18 +4,12 @@ struct NestedCopyFlushTrigger {
 }
 
 ///|
-pub impl SpanProcessor for NestedCopyFlushTrigger with fn on_start(
-  self,
-  _span,
-) {
+pub impl SpanProcessor for NestedCopyFlushTrigger with fn on_start(self, _span) {
   let _ = self
 }
 
 ///|
-pub impl SpanProcessor for NestedCopyFlushTrigger with fn on_end(
-  self,
-  _data,
-) {
+pub impl SpanProcessor for NestedCopyFlushTrigger with fn on_end(self, _data) {
   let _ = self
 }
 

@@ -193,9 +193,7 @@ fn MultiSpanProcessor::force_flush_children(
 pub impl SpanProcessor for MultiSpanProcessor with fn force_flush(self) {
   // A shutdown in progress owns the children, including one whose own drain
   // is still pending while a deferred shutdown waits for it.
-  if self.draining.val ||
-    self.completing_shutdowns.val ||
-    self.is_draining() {
+  if self.draining.val || self.completing_shutdowns.val || self.is_draining() {
     return
   }
   // An exporter callback is still on the stack. Flushing a sibling child that

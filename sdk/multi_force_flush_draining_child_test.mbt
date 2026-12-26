@@ -50,9 +50,7 @@ pub impl SpanProcessor for DrainingMultiForceFlushChild with fn set_shutdown_com
 }
 
 ///|
-pub impl SpanProcessor for DrainingMultiForceFlushChild with fn shutdown(
-  self,
-) {
+pub impl SpanProcessor for DrainingMultiForceFlushChild with fn shutdown(self) {
   let _ = self
 }
 

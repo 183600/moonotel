@@ -29,9 +29,7 @@ pub impl SpanProcessor for NestedProviderCopyFlushTrigger with fn force_flush(
 }
 
 ///|
-pub impl SpanProcessor for NestedProviderCopyFlushTrigger with fn shutdown(
-  self,
-) {
+pub impl SpanProcessor for NestedProviderCopyFlushTrigger with fn shutdown(self) {
   let _ = self
 }
 
@@ -50,9 +48,9 @@ test "provider_nested_copy_force_flush_skips_shared_processor_flushed_by_earlier
   let shared : &@sdk.SpanProcessor = child
   let copies : Ref[Array[@sdk.TracerProviderSdk]] = Ref([])
   let trigger : NestedProviderCopyFlushTrigger = { copies, }
-  let base = @sdk.TracerProviderSdk::new(
-    service_name="nested-copy-flush",
-  ).with_span_processor(trigger)
+  let base = @sdk.TracerProviderSdk::new(service_name="nested-copy-flush").with_span_processor(
+    trigger,
+  )
   let copy1 = base.with_span_processor(shared)
   let copy2 = base.with_span_processor(shared)
   copies.val = [copy1, copy2]
