@@ -25,13 +25,10 @@ test "detach_on_another_flow_is_not_blocked_by_equal_content_scope" {
     @context.Context::root().with_value("flow", "same"),
   )
   active.val = 0
-  @context.with_context(
-    @context.Context::root().with_value("flow", "same"),
-    () => {
-      active.val = 1
-      @context.detach(token_b)
-      assert_eq(slot_b.val.value("flow"), Some("root"))
-      active.val = 0
-    },
-  )
+  @context.with_context(@context.Context::root().with_value("flow", "same"), () => {
+    active.val = 1
+    @context.detach(token_b)
+    assert_eq(slot_b.val.value("flow"), Some("root"))
+    active.val = 0
+  })
 }
