@@ -309,11 +309,16 @@ pub fn detach(previous : Context) -> Unit {
     let mut scope_index = 0
     while scope_index < active_context_scopes.length() {
       let scope = active_context_scopes.unsafe_get(scope_index)
-      if physical_equal(scope.0, backend) &&
-        scope.1 != scope_id &&
-        contexts_equivalent(current, scope.2) {
-        scope_owns_current = true
-        break
+      if physical_equal(scope.0, backend) && scope.1 != scope_id {
+        let matches = if preserves_identity {
+          physical_equal(current, scope.2)
+        } else {
+          contexts_equivalent(current, scope.2)
+        }
+        if matches {
+          scope_owns_current = true
+          break
+        }
       }
       scope_index = scope_index + 1
     }
