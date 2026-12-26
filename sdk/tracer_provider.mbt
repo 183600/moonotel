@@ -525,14 +525,16 @@ fn TracerProviderSdk::force_flush_processors(
 
 ///|
 pub fn TracerProviderSdk::force_flush(self : TracerProviderSdk) -> Unit {
-  // A shutdown in progress owns the processors.
+  // A shutdown in progress owns the processors, including one whose own drain
+  // is still pending while a deferred shutdown waits for it.
   if self.draining.val {
     return
   }
-  // An exporter callback is still on the stack. Flushing a sibling processor
-  // that shares its exporter would reenter the exporter from `export_spans`.
+  // An exporter callback or processor drain is still on the stack. Flushing a
+  // sibling processor that shares its exporter would reenter the exporter from
+  // `export_spans` or interfere with the shutdown drain.
   for processor in self.processors {
-    if processor.is_exporting() {
+    if processor.is_exporting() || processor.is_draining() {
       return
     }
   }
@@ -542,13 +544,12 @@ pub fn TracerProviderSdk::force_flush(self : TracerProviderSdk) -> Unit {
   if self.flushing.val {
     match self.flushing_owner.val {
       Some(owner) => {
-        let previous = self.flushing_owner.val
+        // Keep processors reached by this nested pass in the shared owner set
+        // for the rest of the outer pass, so a later nested copy flush does
+        // not flush a shared processor a second time.
         self.flushing_owner.val = Some(
           merge_processors_unique(owner, self.processors),
         )
-        defer {
-          self.flushing_owner.val = previous
-        }
         self.force_flush_processors(Some(owner))
       }
       None => ()

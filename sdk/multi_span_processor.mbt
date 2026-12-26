@@ -191,8 +191,11 @@ fn MultiSpanProcessor::force_flush_children(
 
 ///|
 pub impl SpanProcessor for MultiSpanProcessor with fn force_flush(self) {
-  // A shutdown in progress owns the children.
-  if self.draining.val || self.completing_shutdowns.val {
+  // A shutdown in progress owns the children, including one whose own drain
+  // is still pending while a deferred shutdown waits for it.
+  if self.draining.val ||
+    self.completing_shutdowns.val ||
+    self.is_draining() {
     return
   }
   // An exporter callback is still on the stack. Flushing a sibling child that
@@ -206,13 +209,12 @@ pub impl SpanProcessor for MultiSpanProcessor with fn force_flush(self) {
   if self.flushing.val {
     match self.flushing_owner.val {
       Some(owner) => {
-        let previous = self.flushing_owner.val
+        // Keep children reached by this nested pass in the shared owner set
+        // for the rest of the outer pass, so a later nested copy flush does
+        // not flush a shared child a second time.
         self.flushing_owner.val = Some(
           merge_processors_unique(owner, self.processors),
         )
-        defer {
-          self.flushing_owner.val = previous
-        }
         self.force_flush_children(Some(owner))
       }
       None => ()
