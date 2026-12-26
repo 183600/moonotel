@@ -108,6 +108,52 @@ fn pending_attachment_contains(
 // value matching is used when object identity is not preserved.
 
 ///|
+fn contains_string(items : Array[String], value : String) -> Bool {
+  for item in items {
+    if item == value {
+      return true
+    }
+  }
+  false
+}
+
+// Baggage state that is not visible in `baggage_entries` but still affects
+// how the context merges with an outer context via `with_baggage_from`.
+// Nodes beyond a clear marker are hidden and are not copied by the merge.
+
+///|
+fn hidden_baggage_state(
+  context : Context,
+  visible : Array[BaggageEntry],
+) -> (Bool, Array[String]) {
+  let deleted : Array[String] = []
+  let mut clear = false
+  let mut cursor : Context? = Some(context)
+  while true {
+    match cursor {
+      Some(node) =>
+        if node.clear_baggage {
+          clear = true
+          break
+        } else {
+          match node.key {
+            Some(key) =>
+              if node.value is None &&
+                !contains_baggage_key(visible, key) &&
+                !contains_string(deleted, key) {
+                deleted.push(key)
+              }
+            None => ()
+          }
+          cursor = node.parent
+        }
+      None => break
+    }
+  }
+  (clear, deleted)
+}
+
+///|
 fn contexts_equivalent(left : Context, right : Context) -> Bool {
   let left_entries = left.baggage_entries()
   let right_entries = right.baggage_entries()
@@ -126,6 +172,17 @@ fn contexts_equivalent(left : Context, right : Context) -> Bool {
       if a.properties[j] != b.properties[j] {
         return false
       }
+    }
+  }
+  let (left_clear, left_deleted) = hidden_baggage_state(left, left_entries)
+  let (right_clear, right_deleted) = hidden_baggage_state(right, right_entries)
+  if left_clear != right_clear ||
+    left_deleted.length() != right_deleted.length() {
+    return false
+  }
+  for key in left_deleted {
+    if !contains_string(right_deleted, key) {
+      return false
     }
   }
   match (left.span_context(), right.span_context()) {
@@ -261,11 +318,16 @@ pub fn detach(previous : Context) -> Unit {
     let active_matches = installed_matches(
       current, installed, preserves_identity,
     )
+    // A backend that does not preserve or reconstruct the installed object may
+    // still report the previous context (see the backend-routing tests). That
+    // state is safe to restore, but a different replacement context is stale.
+    let previous_context = pending_attachments.unsafe_get(found).1
     if preserves_identity {
       if !active_matches {
         return
       }
-    } else if !active_matches && current_scope_id != scope_id {
+    } else if !active_matches &&
+      !installed_matches(current, previous_context, preserves_identity) {
       return
     }
     // A newer attachment on the same backend in this execution flow is still
