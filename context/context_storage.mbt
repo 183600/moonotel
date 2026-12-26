@@ -365,22 +365,18 @@ fn discard_flow_attachments(
   let mut current = active
   while true {
     let mut found = -1
-    let mut reached_existing = false
     let mut i = 0
     while i < pending_attachments.length() {
       let entry = pending_attachments.unsafe_get(i)
       if physical_equal(entry.2, backend) &&
-        installed_matches(current, entry.3, entry.4) {
-        if pending_attachment_contains(existing, entry.0) {
-          reached_existing = true
-        } else {
-          found = i
-        }
+        installed_matches(current, entry.3, entry.4) &&
+        !pending_attachment_contains(existing, entry.0) {
+        found = i
         break
       }
       i = i + 1
     }
-    if reached_existing || found < 0 {
+    if found < 0 {
       break
     }
     let (_, previous_context, _, _, _, _) = pending_attachments.remove(found)
