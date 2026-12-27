@@ -146,3 +146,55 @@ async test "background sender exports a deferred batch after close" {
     }
   }
 }
+
+///|
+async test "requeue_batch delivers directly to a blocked reader" {
+  @async.with_task_group() <| group => {
+    let queue : @aqueue.Queue[(UInt64, Array[@sdk.SpanData])] = @aqueue.Queue(
+      kind=@aqueue.DiscardOldest(4),
+    )
+    let exporter : OtlpHttpAsyncSpanExporter = {
+      exporter: @otlp_async.OtlpHttpAsyncExporter::new(
+        @otlp.OtlpHttpConfig::new(endpoint="http://127.0.0.1:1"),
+      ),
+      queue,
+      shutdown_called: false,
+      dropped: 0,
+      failures: 0,
+      active_sends: 0,
+      accepted_batches: 1,
+      completed_batches: 0,
+      completed_prefix: 0,
+      outstanding_batches: Map([(0UL, ())]),
+      deferred_batch: None,
+      send_finished: @cond_var.Cond(),
+    }
+    let received : Ref[(UInt64, Array[@sdk.SpanData])?] = Ref(None)
+    group.spawn_bg(no_wait=true) <| () => {
+      let item = queue.get() catch { _ => (0UL, []) }
+      received.val = Some(item)
+    }
+    @async.sleep(10)
+    exporter.requeue_batch(0UL, [split_probe_span("direct")])
+    @async.sleep(10)
+    match received.val {
+      Some((sequence, batch)) => {
+        assert_eq(sequence, 0UL)
+        assert_eq(batch.length(), 1)
+        assert_eq(batch[0].name, "direct")
+      }
+      None => fail("blocked reader must receive the requeued batch")
+    }
+    let remaining : (UInt64, Array[@sdk.SpanData])? = queue.try_get() catch {
+      _ => None
+    }
+    match remaining {
+      Some(_) => fail("requeued batch must not also remain queued")
+      None => ()
+    }
+    match exporter.deferred_batch {
+      Some(_) => fail("requeued batch must not be deferred")
+      None => ()
+    }
+  }
+}
