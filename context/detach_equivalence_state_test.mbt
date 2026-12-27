@@ -32,9 +32,7 @@ fn equivalence_span_context(
 ///|
 test "detach_matches_equivalent_hidden_baggage_markers" {
   let slot : Ref[@context.Context] = Ref(@context.Context::root())
-  let original = @context.set_context_storage(
-    equivalence_state_backend(slot),
-  )
+  let original = @context.set_context_storage(equivalence_state_backend(slot))
   defer @context.set_context_storage(original) |> ignore
   let deleted = @context.attach(
     @context.Context::root().with_value("x", "1").without_value("y"),
@@ -59,13 +57,9 @@ test "detach_matches_equivalent_hidden_baggage_markers" {
 ///|
 test "detach_rejects_replacement_with_different_hidden_deletion" {
   let slot : Ref[@context.Context] = Ref(@context.Context::root())
-  let original = @context.set_context_storage(
-    equivalence_state_backend(slot),
-  )
+  let original = @context.set_context_storage(equivalence_state_backend(slot))
   defer @context.set_context_storage(original) |> ignore
-  let outer = @context.attach(
-    @context.Context::root().without_value("a"),
-  )
+  let outer = @context.attach(@context.Context::root().without_value("a"))
   @context.detach(@context.Context::root().without_value("b"))
   @context.detach(outer)
   let current = @context.current_context()
@@ -82,23 +76,17 @@ test "detach_rejects_replacement_with_different_hidden_deletion" {
 ///|
 test "detach_rejects_replacement_with_different_baggage_properties" {
   let slot : Ref[@context.Context] = Ref(@context.Context::root())
-  let original = @context.set_context_storage(
-    equivalence_state_backend(slot),
-  )
+  let original = @context.set_context_storage(equivalence_state_backend(slot))
   defer @context.set_context_storage(original) |> ignore
   let outer = @context.attach(
-    @context.Context::root().with_baggage_entry(
-      "k",
-      "v",
-      properties=[("p", "1")],
-    ),
+    @context.Context::root().with_baggage_entry("k", "v", properties=[
+      ("p", "1"),
+    ]),
   )
   @context.detach(
-    @context.Context::root().with_baggage_entry(
-      "k",
-      "v",
-      properties=[("p", "2")],
-    ),
+    @context.Context::root().with_baggage_entry("k", "v", properties=[
+      ("p", "2"),
+    ]),
   )
   @context.detach(outer)
   let entry = @context.current_context().baggage_entry("k").unwrap()
@@ -109,19 +97,15 @@ test "detach_rejects_replacement_with_different_baggage_properties" {
 ///|
 test "detach_compares_baggage_and_span_context_equivalence" {
   let slot : Ref[@context.Context] = Ref(@context.Context::root())
-  let original = @context.set_context_storage(
-    equivalence_state_backend(slot),
-  )
+  let original = @context.set_context_storage(equivalence_state_backend(slot))
   defer @context.set_context_storage(original) |> ignore
   let trace_hex = "4bf92f359d1e75b7618a2d1f3c4e5a6b"
   let span_a = equivalence_span_context(trace_hex, "00f067aa0ba902b7")
   let span_b = equivalence_span_context(trace_hex, "0000000000000001")
   let matched = @context.attach(
-    @context.Context::root().with_baggage_entry(
-      "k",
-      "v",
-      properties=[("p", "1")],
-    ).with_span(span_a),
+    @context.Context::root()
+    .with_baggage_entry("k", "v", properties=[("p", "1")])
+    .with_span(span_a),
   )
   @context.detach(matched)
   assert_true(@context.current_context().span_context() is None)
