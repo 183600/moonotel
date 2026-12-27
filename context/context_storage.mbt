@@ -414,8 +414,8 @@ fn discard_scope_attachments(
   let mut current = active
   while true {
     let mut found = -1
-    let mut i = 0
-    while i < pending_attachments.length() {
+    let mut i = pending_attachments.length() - 1
+    while i >= 0 {
       let entry = pending_attachments.unsafe_get(i)
       if physical_equal(entry.2, backend) &&
         entry.5 == scope_id &&
@@ -424,7 +424,7 @@ fn discard_scope_attachments(
         found = i
         break
       }
-      i = i + 1
+      i = i - 1
     }
     if found < 0 {
       break
