@@ -741,22 +741,10 @@ const RESPONSE_BUFFER_INITIAL_CAPACITY : Int32 = 65536
 // are not read and cannot fail the response size limit.
 
 ///|
-async fn post_with_response_limit(
-  url : String,
-  body : Bytes,
-  headers : Map[@http.CaseInsensitiveString, String],
+async fn read_limited_response_body(
+  client : @http.Client,
   max_response_size : Int32,
-) -> LimitedHttpResponse {
-  let client = @http.post_stream(url, headers~)
-  defer client.close()
-  client.write(body)
-  let response = client.end_request()
-  // OTLP treats every 2xx as a successful export and defines a response body
-  // only for HTTP 200. Ignore a body on any other 2xx status rather than
-  // reading it or applying the response size limit to it.
-  if response.code != 200 && is_success_status(response.code) {
-    return WithoutBody(response)
-  }
+) -> Bytes? {
   let initial_capacity = if max_response_size < RESPONSE_BUFFER_INITIAL_CAPACITY {
     max_response_size
   } else {
@@ -790,15 +778,50 @@ async fn post_with_response_limit(
   if total == max_response_size {
     let extra = FixedArray::make(1, b'\x00')
     if client.read(extra) > 0 {
-      return TooLarge
+      return None
     }
   }
-  if response.code != 200 {
-    return WithoutBody(response)
-  }
-  WithBody(buffer.unsafe_reinterpret_as_bytes()[:total].to_owned())
+  Some(buffer.unsafe_reinterpret_as_bytes()[:total].to_owned())
 }
 
+///|
+async fn post_with_response_limit(
+  url : String,
+  body : Bytes,
+  headers : Map[@http.CaseInsensitiveString, String],
+  max_response_size : Int32,
+) -> LimitedHttpResponse {
+  let client = @http.post_stream(url, headers~)
+  defer client.close()
+  client.write(body)
+  let response = client.end_request()
+  // OTLP treats every 2xx as a successful export and defines a response body
+  // only for HTTP 200. Ignore a body on any other 2xx status rather than
+  // reading it or applying the response size limit to it.
+  if response.code != 200 && is_success_status(response.code) {
+    return WithoutBody(response)
+  }
+  let read_result = Ok(read_limited_response_body(client, max_response_size)) catch {
+    error => Err(error)
+  }
+  match read_result {
+    Ok(Some(response_body)) =>
+      if response.code != 200 {
+        WithoutBody(response)
+      } else {
+        WithBody(response_body)
+      }
+    Ok(None) => TooLarge
+    Err(error) =>
+      // The response status is already known. A truncated error body must not
+      // turn a permanent HTTP failure into a retried transport failure.
+      if response.code != 200 {
+        WithoutBody(response)
+      } else {
+        raise error
+      }
+  }
+}
 // Shared request loop of `post_trace_request` and
 // `OtlpHttpAsyncExporter::export_batch`: the caller has already validated the
 // configuration, compressed the body when needed and built the headers. Both
