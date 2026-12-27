@@ -404,18 +404,33 @@ pub fn detach(previous : Context) -> Unit {
 fn discard_scope_attachments(
   backend : ContextStorage,
   scope_id : UInt64,
+  active : Context,
   existing : Array[(Context, Context, ContextStorage, Context, Bool, UInt64)],
 ) -> Unit {
-  let mut i = 0
-  while i < pending_attachments.length() {
-    let entry = pending_attachments.unsafe_get(i)
-    if physical_equal(entry.2, backend) &&
-      entry.5 == scope_id &&
-      !pending_attachment_contains(existing, entry.0) {
-      let _ = pending_attachments.remove(i)
-    } else {
+  // Only discard attachments that are actually on the active chain of this
+  // scope's flow. Another flow may share an equal previous context and have
+  // been tagged with this scope id on a reconstructing backend; its pending
+  // token must survive until that flow detaches it.
+  let mut current = active
+  while true {
+    let mut found = -1
+    let mut i = 0
+    while i < pending_attachments.length() {
+      let entry = pending_attachments.unsafe_get(i)
+      if physical_equal(entry.2, backend) &&
+        entry.5 == scope_id &&
+        installed_matches(current, entry.3, entry.4) &&
+        !pending_attachment_contains(existing, entry.0) {
+        found = i
+        break
+      }
       i = i + 1
     }
+    if found < 0 {
+      break
+    }
+    let (_, previous_context, _, _, _, _) = pending_attachments.remove(found)
+    current = previous_context
   }
 }
 
@@ -428,8 +443,9 @@ fn restore_context_scope(
   previous : Context,
   existing : Array[(Context, Context, ContextStorage, Context, Bool, UInt64)],
 ) -> Unit {
+  let active = (backend.current)()
   (backend.set)(previous)
-  discard_scope_attachments(backend, scope_id, existing)
+  discard_scope_attachments(backend, scope_id, active, existing)
 }
 
 // Run `f` with `context` as the current context and restore the previous
