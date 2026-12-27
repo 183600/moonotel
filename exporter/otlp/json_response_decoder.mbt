@@ -871,6 +871,17 @@ pub fn decode_export_response_json(
   if pos >= len {
     return @sdk.ExportSuccess
   }
+  if text.unsafe_get(pos).to_int() == 0x6E {
+    match json_skip_value(text, pos, 0) {
+      Some(after) =>
+        if json_skip_ws(text, after) == len {
+          return @sdk.ExportSuccess
+        } else {
+          return malformed_response()
+        }
+      None => return malformed_response()
+    }
+  }
   if text.unsafe_get(pos).to_int() != 0x7B {
     return malformed_response()
   }
