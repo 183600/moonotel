@@ -23,9 +23,7 @@ pub impl @sdk.SpanExporter for SimpleHookOnEndExporter with fn export_spans(
 }
 
 ///|
-pub impl @sdk.SpanExporter for SimpleHookOnEndExporter with fn force_flush(
-  self,
-) {
+pub impl @sdk.SpanExporter for SimpleHookOnEndExporter with fn force_flush(self) {
   self.flushes.val = self.flushes.val + 1
   self.in_flush = true
   if self.armed.val {
@@ -39,9 +37,7 @@ pub impl @sdk.SpanExporter for SimpleHookOnEndExporter with fn force_flush(
 }
 
 ///|
-pub impl @sdk.SpanExporter for SimpleHookOnEndExporter with fn shutdown(
-  self,
-) {
+pub impl @sdk.SpanExporter for SimpleHookOnEndExporter with fn shutdown(self) {
   let _ = self
 }
 
