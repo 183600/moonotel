@@ -240,3 +240,144 @@ test "multi_processor_force_flush_skips_children_active_in_nested_copies" {
   assert_eq(c.flushes.val, 1)
   assert_eq(b.flushes.val, 1)
 }
+
+///|
+struct ExportingFlushShutdownProcessor {
+  flushes : Ref[Int32]
+  shutdowns : Ref[Int32]
+  completions : Array[() -> Unit]
+  mut exporting : Bool
+  on_flush : (() -> Unit)?
+}
+
+///|
+fn exporting_flush_shutdown_processor(
+  on_flush? : () -> Unit,
+) -> ExportingFlushShutdownProcessor {
+  {
+    flushes: Ref(0),
+    shutdowns: Ref(0),
+    completions: [],
+    exporting: false,
+    on_flush: match on_flush {
+      Some(callback) => Some(callback)
+      None => None
+    },
+  }
+}
+
+///|
+pub impl @sdk.SpanProcessor for ExportingFlushShutdownProcessor with fn on_start(
+  self,
+  _span,
+) {
+  let _ = self
+}
+
+///|
+pub impl @sdk.SpanProcessor for ExportingFlushShutdownProcessor with fn on_end(
+  self,
+  _data,
+) {
+  let _ = self
+}
+
+///|
+pub impl @sdk.SpanProcessor for ExportingFlushShutdownProcessor with fn force_flush(
+  self,
+) {
+  self.flushes.val = self.flushes.val + 1
+  self.exporting = true
+  match self.on_flush {
+    Some(callback) => callback()
+    None => ()
+  }
+  self.exporting = false
+}
+
+///|
+pub impl @sdk.SpanProcessor for ExportingFlushShutdownProcessor with fn is_exporting(
+  self,
+) {
+  self.exporting
+}
+
+///|
+pub impl @sdk.SpanProcessor for ExportingFlushShutdownProcessor with fn set_shutdown_completion(
+  self,
+  completion,
+) {
+  self.completions.push(completion)
+}
+
+///|
+pub impl @sdk.SpanProcessor for ExportingFlushShutdownProcessor with fn shutdown(
+  self,
+) {
+  self.shutdowns.val = self.shutdowns.val + 1
+}
+
+///|
+pub extend ExportingFlushShutdownProcessor with @sdk.SpanProcessor::{
+  on_start,
+  on_end,
+  force_flush,
+  is_exporting,
+  set_shutdown_completion,
+  shutdown,
+}
+
+///|
+fn ExportingFlushShutdownProcessor::complete_shutdown(
+  self : ExportingFlushShutdownProcessor,
+) -> Unit {
+  let completions = self.completions.copy()
+  self.completions.clear()
+  for completion in completions {
+    completion()
+  }
+}
+
+///|
+test "provider_force_flush_stops_after_deferred_reentrant_shutdown" {
+  let provider_ref : Ref[@sdk.TracerProviderSdk?] = Ref(None)
+  let first = exporting_flush_shutdown_processor(on_flush=() => {
+    match provider_ref.val {
+      Some(provider) => provider.shutdown()
+      None => ()
+    }
+  })
+  let second = exporting_flush_shutdown_processor()
+  let provider = @sdk.TracerProviderSdk::new(
+    service_name="flush-reentrant-exporting-provider",
+  ).with_span_processors([first, second])
+  provider_ref.val = Some(provider)
+  provider.force_flush()
+  assert_eq(first.flushes.val, 1)
+  assert_eq(second.flushes.val, 0)
+  first.complete_shutdown()
+  assert_eq(first.shutdowns.val, 1)
+  assert_eq(second.shutdowns.val, 1)
+  assert_true(provider.is_shutdown())
+}
+
+///|
+test "multi_force_flush_stops_after_deferred_reentrant_shutdown" {
+  let multi_ref : Ref[@sdk.MultiSpanProcessor?] = Ref(None)
+  let first = exporting_flush_shutdown_processor(on_flush=() => {
+    match multi_ref.val {
+      Some(multi) => multi.shutdown()
+      None => ()
+    }
+  })
+  let second = exporting_flush_shutdown_processor()
+  let multi = @sdk.MultiSpanProcessor::new(processors=[first, second])
+  multi_ref.val = Some(multi)
+  multi.force_flush()
+  assert_eq(first.flushes.val, 1)
+  assert_eq(second.flushes.val, 0)
+  first.complete_shutdown()
+  assert_eq(first.shutdowns.val, 1)
+  assert_eq(second.shutdowns.val, 1)
+  assert_true(multi.is_shutdown())
+}

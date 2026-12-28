@@ -14,6 +14,11 @@ pub struct MultiSpanProcessor {
   drained : Array[Ref[Bool]]
   // Shared with copies, so shutting down any copy also stops the others.
   shutdown_called : Ref[Bool]
+  // Incremented on every shutdown request. An in-flight force_flush snapshots
+  // this value and stops before touching later children when a reentrant
+  // shutdown request arrives, even if that shutdown is deferred until an
+  // exporter callback returns.
+  shutdown_epoch : Ref[UInt64]
   // Guards the drain/shutdown sequence against reentry from a child processor
   // or an exporter it calls.
   draining : Ref[Bool]
@@ -73,6 +78,7 @@ pub fn MultiSpanProcessor::new(
     shutdowns,
     drained,
     shutdown_called: Ref(false),
+    shutdown_epoch: Ref(0),
     draining: Ref(false),
     completing_shutdowns: Ref(false),
     provider_owned_drain: Ref(false),
@@ -167,12 +173,14 @@ pub impl SpanProcessor for MultiSpanProcessor with fn on_end(self, data) {
 fn MultiSpanProcessor::force_flush_children(
   self : MultiSpanProcessor,
   skip : Array[&SpanProcessor]?,
+  epoch : UInt64,
 ) -> Unit {
   let flushed : Array[&SpanProcessor] = []
   for i, processor in self.processors {
     // A child's flush may shut this processor down reentrantly; the outer
-    // `shutdown` has already drained and closed the remaining children.
-    if self.draining.val {
+    // `shutdown` has already drained and closed the remaining children, or is
+    // waiting to do so after an exporter callback returns.
+    if self.draining.val || self.shutdown_epoch.val != epoch {
       break
     }
     // A child added to a copy starts out unshut-down even when the shared
@@ -213,7 +221,7 @@ pub impl SpanProcessor for MultiSpanProcessor with fn force_flush(self) {
         self.flushing_owner.val = Some(
           merge_processors_unique(owner, self.processors),
         )
-        self.force_flush_children(Some(owner))
+        self.force_flush_children(Some(owner), self.shutdown_epoch.val)
       }
       None => ()
     }
@@ -226,7 +234,8 @@ pub impl SpanProcessor for MultiSpanProcessor with fn force_flush(self) {
     self.flushing_owner.val = previous
     self.flushing.val = false
   }
-  self.force_flush_children(None)
+  let epoch = self.shutdown_epoch.val
+  self.force_flush_children(None, epoch)
 }
 
 ///|
@@ -404,6 +413,7 @@ pub impl SpanProcessor for MultiSpanProcessor with fn set_shutdown_completion(
 
 ///|
 pub impl SpanProcessor for MultiSpanProcessor with fn shutdown(self) {
+  self.shutdown_epoch.val = self.shutdown_epoch.val + 1
   // A child processor or exporter may call back into `shutdown`; let the outer
   // call finish the drain and shutdown sequence. A copy may own children the
   // outer call does not, so queue its shutdown until the outer one finishes.

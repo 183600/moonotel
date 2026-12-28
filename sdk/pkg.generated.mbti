@@ -230,6 +230,7 @@ pub struct MultiSpanProcessor {
   shutdowns : Array[@ref.Ref[Bool]]
   drained : Array[@ref.Ref[Bool]]
   shutdown_called : @ref.Ref[Bool]
+  shutdown_epoch : @ref.Ref[UInt64]
   draining : @ref.Ref[Bool]
   completing_shutdowns : @ref.Ref[Bool]
   provider_owned_drain : @ref.Ref[Bool]
@@ -513,6 +514,7 @@ pub struct TracerProviderSdk {
   processors : Array[&SpanProcessor]
   disabled : Bool
   shutdown_called : @ref.Ref[Bool]
+  shutdown_epoch : @ref.Ref[UInt64]
   draining : @ref.Ref[Bool]
   flushing : @ref.Ref[Bool]
   flushing_owner : @ref.Ref[Array[&SpanProcessor]?]

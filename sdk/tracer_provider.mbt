@@ -11,6 +11,11 @@ pub struct TracerProviderSdk {
   processors : Array[&SpanProcessor]
   disabled : Bool
   shutdown_called : Ref[Bool]
+  // Incremented on every shutdown request. An in-flight force_flush snapshots
+  // this value and stops before touching later processors when a reentrant
+  // shutdown request arrives, even if that shutdown is deferred until an
+  // exporter callback returns.
+  shutdown_epoch : Ref[UInt64]
   // Guards the drain/shutdown sequence against reentry from a processor or
   // exporter. Shared with provider copies so a callback cannot start a second
   // concurrent drain of the same processors.
@@ -189,6 +194,7 @@ fn TracerProviderSdk::from_parts(
     processors: [],
     disabled,
     shutdown_called: Ref(false),
+    shutdown_epoch: Ref(0),
     draining: Ref(false),
     flushing: Ref(false),
     flushing_owner: Ref(None),
@@ -496,13 +502,15 @@ fn merge_processors_unique(
 fn TracerProviderSdk::force_flush_processors(
   self : TracerProviderSdk,
   skip : Array[&SpanProcessor]?,
+  epoch : UInt64,
 ) -> Unit {
   let flushed : Array[&SpanProcessor] = []
   for i, processor in self.processors {
     // A reentrant shutdown may have started while an earlier processor was
     // being flushed; the shutdown sequence drains and closes the remaining
-    // processors.
-    if self.draining.val {
+    // processors. This includes a shutdown deferred until an exporter callback
+    // returns, which does not hold the draining guard in the meantime.
+    if self.draining.val || self.shutdown_epoch.val != epoch {
       break
     }
     // A processor added to a copy of an already shut-down provider starts out
@@ -550,7 +558,7 @@ pub fn TracerProviderSdk::force_flush(self : TracerProviderSdk) -> Unit {
         self.flushing_owner.val = Some(
           merge_processors_unique(owner, self.processors),
         )
-        self.force_flush_processors(Some(owner))
+        self.force_flush_processors(Some(owner), self.shutdown_epoch.val)
       }
       None => ()
     }
@@ -563,13 +571,15 @@ pub fn TracerProviderSdk::force_flush(self : TracerProviderSdk) -> Unit {
     self.flushing_owner.val = previous
     self.flushing.val = false
   }
-  self.force_flush_processors(None)
+  let epoch = self.shutdown_epoch.val
+  self.force_flush_processors(None, epoch)
 }
 
 // Flush and shut down every registered processor. Idempotent.
 
 ///|
 pub fn TracerProviderSdk::shutdown(self : TracerProviderSdk) -> Unit {
+  self.shutdown_epoch.val = self.shutdown_epoch.val + 1
   // A processor drain or processor shutdown may call back into `shutdown`
   // (for example an exporter that tears its provider down from `export_spans`).
   // The outer call owns the whole sequence; a reentrant call must not start
