@@ -352,6 +352,7 @@ pub struct SimpleSpanProcessor {
   mut shutdown_pending : Bool
   mut completing_shutdowns : Bool
   shutdown_completions : Array[() -> Unit]
+  pending_exports : Array[SpanData]
   mut export_failures : UInt64
 }
 pub fn SimpleSpanProcessor::drain_before_shutdown(Self) -> Unit

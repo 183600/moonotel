@@ -20,6 +20,7 @@ pub struct SimpleSpanProcessor {
   mut completing_shutdowns : Bool
   // Deferred provider shutdowns waiting for an in-flight callback to return.
   shutdown_completions : Array[() -> Unit]
+  pending_exports : Array[SpanData]
   mut export_failures : UInt64
 }
 
@@ -37,6 +38,7 @@ pub fn SimpleSpanProcessor::new(
     shutdown_pending: false,
     completing_shutdowns: false,
     shutdown_completions: [],
+    pending_exports: [],
     export_failures: 0,
   }
 }
@@ -68,17 +70,30 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn on_start(self, _span) {
 }
 
 ///|
-pub impl SpanProcessor for SimpleSpanProcessor with fn on_end(self, data) {
-  if !self.shutdown_started() && data.span_context.is_sampled() {
-    self.export_depth = self.export_depth + 1
-    let result = self.exporter.export_span(data)
-    self.export_depth = self.export_depth - 1
-    match result {
-      ExportSuccess => ()
-      ExportFailure(_) => self.export_failures = self.export_failures + 1
-    }
-    self.finish_pending_shutdown()
+fn SimpleSpanProcessor::export_span_data(
+  self : SimpleSpanProcessor,
+  data : SpanData,
+) -> Unit {
+  self.export_depth = self.export_depth + 1
+  let result = self.exporter.export_span(data)
+  self.export_depth = self.export_depth - 1
+  match result {
+    ExportSuccess => ()
+    ExportFailure(_) => self.export_failures = self.export_failures + 1
   }
+  self.finish_pending_shutdown()
+}
+
+///|
+pub impl SpanProcessor for SimpleSpanProcessor with fn on_end(self, data) {
+  if self.shutdown_started() || !data.span_context.is_sampled() {
+    return
+  }
+  if self.flushing {
+    self.pending_exports.push(data)
+    return
+  }
+  self.export_span_data(data)
 }
 
 ///|
@@ -146,6 +161,13 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn force_flush(self) {
   self.flushing = true
   if self.shutdown_completions.length() == 0 {
     self.exporter.force_flush()
+  }
+  while self.pending_exports.length() > 0 {
+    let pending = self.pending_exports.copy()
+    self.pending_exports.clear()
+    for data in pending {
+      self.export_span_data(data)
+    }
   }
   self.flushing = false
   self.finish_pending_shutdown()
