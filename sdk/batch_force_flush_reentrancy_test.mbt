@@ -267,3 +267,70 @@ test "batch_force_flush_from_export_spans_waits_for_the_outer_export" {
   assert_eq(exporter.flushes.val, 1)
   assert_eq(processor.queue_size(), 0)
 }
+
+// A span ended during the exporter's force-flush hook is buffered while the
+// outer flush owns the queue. The outer flush must still drain it before it
+// returns without invoking the exporter's force-flush hook a second time.
+
+///|
+struct ForceFlushHookOnEndExporter {
+  processor : Ref[&@sdk.SpanProcessor?]
+  batches : Ref[Array[String]]
+  flushes : Ref[Int32]
+  armed : Ref[Bool]
+}
+
+///|
+pub impl @sdk.SpanExporter for ForceFlushHookOnEndExporter with fn export_spans(
+  self,
+  spans,
+) {
+  for data in spans {
+    self.batches.val.push(data.name)
+  }
+  @sdk.ExportSuccess
+}
+
+///|
+pub impl @sdk.SpanExporter for ForceFlushHookOnEndExporter with fn force_flush(
+  self,
+) {
+  self.flushes.val = self.flushes.val + 1
+  if self.armed.val {
+    self.armed.val = false
+    match self.processor.val {
+      Some(processor) => processor.on_end(probe_span("hook-ended"))
+      None => ()
+    }
+  }
+}
+
+///|
+pub impl @sdk.SpanExporter for ForceFlushHookOnEndExporter with fn shutdown(
+  self,
+) {
+  let _ = self
+}
+
+///|
+test "batch_force_flush_drains_spans_ended_by_the_exporter_hook" {
+  let exporter : ForceFlushHookOnEndExporter = {
+    processor: Ref(None),
+    batches: Ref([]),
+    flushes: Ref(0),
+    armed: Ref(true),
+  }
+  let processor = @sdk.BatchSpanProcessor::new(
+    exporter,
+    max_queue_size=8,
+    max_export_batch_size=4,
+    flush_interval_millis=0,
+  )
+  exporter.processor.val = Some(processor)
+  processor.on_end(probe_span("queued"))
+  assert_eq(processor.queue_size(), 1)
+  processor.force_flush()
+  assert_eq(exporter.flushes.val, 1)
+  assert_eq(exporter.batches.val, ["queued", "hook-ended"])
+  assert_eq(processor.queue_size(), 0)
+}

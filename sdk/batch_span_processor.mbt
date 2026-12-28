@@ -384,6 +384,11 @@ pub impl SpanProcessor for BatchSpanProcessor with fn force_flush(self) {
     self.shutdown_completions.length() == 0 {
     // The queue is empty now, but the exporter may still hold work internally.
     self.exporter.force_flush()
+    // The hook may end spans while `flushing` defers their normal export.
+    // Drain them here without invoking the exporter's hook a second time.
+    if !self.shutdown_started() && self.count > 0 {
+      self.drain_queue(@env.now())
+    }
   }
   self.flushing = false
   self.finish_pending_shutdown()
