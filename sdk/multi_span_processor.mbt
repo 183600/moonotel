@@ -374,32 +374,36 @@ pub impl SpanProcessor for MultiSpanProcessor with fn is_exporting(self) {
 }
 
 ///|
-fn MultiSpanProcessor::arm_shutdown_completion(
+fn MultiSpanProcessor::arm_busy_child_completion(
   self : MultiSpanProcessor,
-) -> Unit {
+  on_complete : () -> Unit,
+) -> Bool {
   for i, processor in self.processors {
     if processor.is_exporting() || processor.is_draining() {
       if processor.is_draining() {
         self.drained[i].val = true
       }
-      let child = processor
-      child.set_shutdown_completion(() => self.finish_deferred_shutdown())
-      return
+      processor.set_shutdown_completion(on_complete)
+      return true
     }
   }
+  false
+}
+
+///|
+fn MultiSpanProcessor::arm_shutdown_completion(
+  self : MultiSpanProcessor,
+) -> Unit {
+  let _ = self.arm_busy_child_completion(() => self.finish_deferred_shutdown())
 }
 
 ///|
 fn MultiSpanProcessor::finish_deferred_shutdown(
   self : MultiSpanProcessor,
 ) -> Unit {
-  for processor in self.processors {
-    if processor.is_exporting() || processor.is_draining() {
-      self.arm_shutdown_completion()
-      return
-    }
+  if !self.arm_busy_child_completion(() => self.finish_deferred_shutdown()) {
+    self.run_shutdown_completions()
   }
-  self.run_shutdown_completions()
 }
 
 ///|
@@ -426,16 +430,7 @@ pub impl SpanProcessor for MultiSpanProcessor with fn shutdown(self) {
   // a shared exporter here would race the outer child operation.
   if self.is_exporting() || self.is_draining() {
     self.shutdown_called.val = true
-    for i, processor in self.processors {
-      if processor.is_exporting() || processor.is_draining() {
-        if processor.is_draining() {
-          self.drained[i].val = true
-        }
-        let child = processor
-        child.set_shutdown_completion(() => self.shutdown())
-        return
-      }
-    }
+    let _ = self.arm_busy_child_completion(() => self.shutdown())
     return
   }
   self.draining.val = true

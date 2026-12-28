@@ -19,7 +19,7 @@
 | 任务 | 主要文件 |
 | --- | --- |
 | 新增或调整环境变量 | `sdk/env_parse.mbt` 及对应的配置读取处（如 `sdk/batch_config.mbt`、`sdk/span_limits.mbt`、`sdk/sampler.mbt`、`exporter/otlp/otlp_exporter.mbt`） |
-| 修改 Context 或 baggage 语义 | `context/context.mbt`、`propagation/baggage.mbt`、`propagation/context_propagation.mbt` |
+| 修改 Context 或 baggage 语义 | `context/context.mbt`、`context/context_storage.mbt`、`propagation/baggage.mbt`、`propagation/context_propagation.mbt` |
 | 修改 W3C `traceparent` / `tracestate` | `propagation/w3c_trace_context.mbt`、`propagation/tracestate.mbt` |
 | 修改 span 记录、limits 或 processor | `sdk/span.mbt`、`sdk/span_limits.mbt`、`sdk/simple_span_processor.mbt`、`sdk/batch_span_processor.mbt`、`sdk/multi_span_processor.mbt` |
 | 修改 tracer、scoped span 或父上下文推导 | `sdk/tracer.mbt`、`sdk/tracer_provider.mbt` |
@@ -381,13 +381,21 @@ SDK 提供 `always_on`、`always_off`、`record_only`、`trace_id_ratio_based`
 ### 5.4 Processor
 
 `SpanProcessor` 定义 `on_start`、`on_ending`、`on_end`、`shutdown`、
-`force_flush`、`drain_before_shutdown` 生命周期。`on_ending` 在 end 时间戳确定后、span 冻结前按注册顺序
-同步调用，此时仍可修改 span；所有 `on_ending` 都先于任何 `on_end`，重入 `end`
-会被忽略，默认实现为空。
+`force_flush`、`drain_before_shutdown` 生命周期。`on_ending` 在 end 时间戳确定
+后、span 冻结前按注册顺序同步调用，此时仍可修改 span；所有 `on_ending` 都先于
+任何 `on_end`，重入 `end` 会被忽略，默认实现为空。
+
+内置 processor：
 
 - `SimpleSpanProcessor` 在 span end 时立即导出，适合示例和测试。
 - `BatchSpanProcessor` 使用有界队列；`on_end` 只入队，导出失败单独计数。
-- 两个内置 processor 的 `force_flush` 都先完成自身排队数据的导出，再调用
+- `MultiSpanProcessor` 把生命周期事件转发给互不重复的子 processor；
+  `with_processor` 返回的副本与原对象共享每个子项的 shutdown/drain 状态，
+  副本之间可安全地重入 flush 和 shutdown，协调规则见 5.6。
+
+共同行为：
+
+- `force_flush` 会完成自身或子 processor 的排队数据导出，并最终调用
   `SpanExporter::force_flush`；exporter 无内部缓冲时可使用默认空实现。
 - 有效导出批大小不超过队列大小，因此同步 processor 通常在批次满时立即导出。
 - 队列溢出是防御路径：覆盖最旧的 span 并计入 `dropped_spans()`。
@@ -445,12 +453,14 @@ batch processor，再关闭 exporter，因此共享同一 exporter 的 processor
 ### 6.1 编码与响应
 
 OTLP 编码器为 protobuf 和 JSON 各自实现，响应解析器分别处理二进制和 JSON
-响应。编码时按 resource、scope、span 分组（resource 身份包含 attributes 与
-schema URL，scope 身份包含 name、version、schema URL 与 attributes）；
-resource 和 scope 的 schema URL 分别写入 `ResourceSpans.schema_url` 与
-`ScopeSpans.schema_url`，同时写入 ID、时间、属性、事件、link、状态和 flags；
-JSON 响应解析支持 `partial_success`。导出前的 live ID 校验会跳过结构已损坏
-的 span，link 只丢弃损坏的 ID 字段。
+响应。
+
+- 编码时按 resource、scope、span 分组：resource 身份包含 attributes 与
+  schema URL，scope 身份包含 name、version、schema URL 与 attributes。
+- resource 与 scope 的 schema URL 分别写入 `ResourceSpans.schema_url` 与
+  `ScopeSpans.schema_url`；span 写入 ID、时间、属性、事件、link、状态和 flags。
+- JSON 响应解析支持 `partial_success`。
+- 导出前的 live ID 校验会跳过结构已损坏的 span，link 只丢弃损坏的 ID 字段。
 
 ### 6.2 配置
 
@@ -562,19 +572,29 @@ HTTP 埋点面向 native+wasm；默认 wasm 目标会编译并执行相关函数
 ### 7.1 服务端 span
 
 服务端 `run_server` 为每个请求提取父上下文，创建 `Server` span，记录方法、路径、
-查询串、服务端地址、客户端地址、网络对端地址等属性，并在 handler 执行期间安装上下文。
-`set_route` 更新 `http.route` 与 span 名称；`respond` 记录状态码并把 5xx 标为
-`Error`；handler 异常记录后重新抛出。`start_span` 显式以该请求 span 为父，
-适配并发连接。服务端地址优先采用反向代理提供的 `Forwarded#host` /
-`X-Forwarded-Host`，`url.scheme` 优先采用 `Forwarded#proto` /
-`X-Forwarded-Proto`；解析失败时回退到绝对形式请求目标的 scheme，否则为
-`http`。`client.address` /
-`client.port` 优先采用 `Forwarded#for` / `X-Forwarded-For` 中的 IP 字面量，
-`network.peer.*` 始终描述直接 TCP 对端。带 `for` 的 `Forwarded` 若值非法，会
-抑制 `X-Forwarded-For` 并回退到直接 TCP 对端；`Forwarded` 缺少 `for` 时才允许
-回退到 `X-Forwarded-For`。非法的 `Forwarded#host` / `Forwarded#proto` 则忽略并
-回退到对应的 `X-Forwarded-*` 或请求目标。这些头可被客户端伪造，部署方应确保
-代理覆盖或清理它们。
+查询串、服务端地址、客户端地址、网络对端地址等属性，并在 handler 执行期间安装
+上下文。
+
+请求处理：
+
+- `set_route` 更新 `http.route` 与 span 名称。
+- `respond` 记录状态码并把 5xx 标为 `Error`。
+- handler 异常记录后重新抛出。
+- `start_span` 显式以该请求 span 为父，适配并发连接。
+
+转发头：
+
+- 服务端地址优先采用 `Forwarded#host` / `X-Forwarded-Host`；`url.scheme`
+  优先采用 `Forwarded#proto` / `X-Forwarded-Proto`，解析失败时回退到绝对
+  形式请求目标的 scheme，否则为 `http`。
+- `client.address` / `client.port` 优先采用 `Forwarded#for` /
+  `X-Forwarded-For` 中的 IP 字面量，`network.peer.*` 始终描述直接 TCP 对端。
+- 带 `for` 的 `Forwarded` 若值非法，会抑制 `X-Forwarded-For` 并回退到直接
+  TCP 对端；`Forwarded` 缺少 `for` 时才允许回退到 `X-Forwarded-For`。
+- 非法的 `Forwarded#host` / `Forwarded#proto` 则忽略并回退到对应的
+  `X-Forwarded-*` 或请求目标。
+
+这些头可被客户端伪造，部署方应确保代理覆盖或清理它们。
 
 ### 7.2 客户端 span
 
@@ -587,7 +607,9 @@ URL、服务端地址/端口和响应状态，并把 4xx/5xx 标为 `Error`。�
 URL 属性的 userinfo 会替换为语义约定推荐的 `REDACTED:REDACTED@`，并对 HTTP
 语义约定列出的敏感查询参数做值脱敏。底层 transport 无法使用 URI userinfo，
 因此客户端在连接前将其完全移除，不把 URL 中的凭据转换成 `Authorization`
-header。header 捕获默认关闭，按方向分别通过以下变量开启：
+header。
+
+header 捕获默认关闭，按方向分别通过以下变量开启：
 
 - `OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SERVER_REQUEST`
 - `OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SERVER_RESPONSE`

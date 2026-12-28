@@ -557,6 +557,12 @@ OpenTelemetry SDK specification.
 
 - `SimpleSpanProcessor` exports when a span ends.
 - `BatchSpanProcessor` uses a bounded queue and exports in batches.
+- `MultiSpanProcessor` forwards each lifecycle event to its distinct child
+  processors. `with_processor` returns a copy that shares per-child
+  shutdown/drain state with the original, and `processor_count` reports the
+  number of registered entries. It coordinates reentrant flush and shutdown
+  across copies, as described under
+  [Configuration and lifecycle](#configuration-and-lifecycle).
 
 `SpanProcessor` also supports the (development-status) OpenTelemetry
 `OnEnding` hook. It runs synchronously inside `SpanSdk::end` after the end
@@ -785,27 +791,32 @@ context while the handler runs, and ends the span afterwards.
 
 #### Forwarded headers
 
-When a reverse proxy supplies `Forwarded#host` / `X-Forwarded-Host`, the
-original host is preferred for `server.address` / `server.port`; `url.scheme`
-prefers `Forwarded#proto` / `X-Forwarded-Proto`, falling back to the scheme of
-an absolute-form request target and otherwise to `http`.
-`client.address` / `client.port` prefer the original
-client in `Forwarded#for` / `X-Forwarded-For` when it contains an IP literal,
-while `network.peer.address` / `network.peer.port` always describe the
-immediate TCP peer. The standardized `Forwarded#for` requires bracketed IPv6
-literals, while the de-facto `X-Forwarded-For` also accepts bare IPv6. An
-RFC 7239 obfuscated port still contributes the address but leaves
-`client.port` unset. A `Forwarded` header without `for` falls through to
-`X-Forwarded-For`, but a malformed `Forwarded#for` is authoritative: it
-suppresses `X-Forwarded-For` and the attributes fall back to the immediate
-peer, so a client-supplied `X-Forwarded-For` cannot override a proxy's
-standardized header. Malformed `Forwarded#host` and `Forwarded#proto`
-values are ignored in favor of their `X-Forwarded-*` counterparts or the
-request target. An authority without an explicit port uses the default for
-`http` (80) or `https` (443); an unknown request-target scheme leaves
-`server.port` unset instead of assuming 80. Deployments should strip these
-headers from untrusted
-clients if the proxy does not overwrite them.
+When a reverse proxy supplies forwarding headers, the server resolves the
+original request metadata as follows:
+
+- **Host and scheme.** `server.address` / `server.port` prefer
+  `Forwarded#host` / `X-Forwarded-Host`; `url.scheme` prefers
+  `Forwarded#proto` / `X-Forwarded-Proto`, falls back to the scheme of an
+  absolute-form request target, and otherwise uses `http`.
+- **Client.** `client.address` / `client.port` prefer the original client in
+  `Forwarded#for` / `X-Forwarded-For` when it contains an IP literal, while
+  `network.peer.address` / `network.peer.port` always describe the immediate
+  TCP peer. The standardized `Forwarded#for` requires bracketed IPv6 literals;
+  the de-facto `X-Forwarded-For` also accepts bare IPv6. An RFC 7239 obfuscated
+  port still contributes the address but leaves `client.port` unset.
+- **Malformed and missing values.** A `Forwarded` header without `for` falls
+  through to `X-Forwarded-For`, but a malformed `Forwarded#for` is
+  authoritative: it suppresses `X-Forwarded-For` and the client attributes fall
+  back to the immediate peer, so a client-supplied `X-Forwarded-For` cannot
+  override a proxy's standardized header. Malformed `Forwarded#host` and
+  `Forwarded#proto` values are ignored in favor of their `X-Forwarded-*`
+  counterparts or the request target.
+- **Ports.** An authority without an explicit port uses the default for `http`
+  (80) or `https` (443); an unknown request-target scheme leaves
+  `server.port` unset instead of assuming 80.
+
+Deployments should strip these headers from untrusted clients if the proxy does
+not overwrite them.
 
 - `set_route` records `http.route` and renames the span to `METHOD route`; an
   empty or blank route is ignored because no route was matched.
@@ -849,25 +860,26 @@ The `get` / `post` / `put` / `delete` / `head` / `patch` / `options` / `trace` /
 method or body framing must be controlled explicitly.
 
 Each call starts a `Client` span, injects the current trace context and baggage
-through the global propagator, records the method, URL, resolved server
+through the global propagator, and records the method, URL, resolved server
 address/port, `network.transport` (`tcp`, since the `moonbitlang/async` HTTP
-client connects over TCP) and response status, and marks the span as `Error`
-for 4xx/5xx responses.
+client connects over TCP) and response status. It marks 4xx/5xx responses as
+`Error`.
 
-Only URLs with an explicit scheme and authority record
-`server.address` / `server.port`; a relative reference cannot contribute those
-attributes. The default port is inferred only for `http` (80) and `https`
-(443): an unknown scheme without an explicit port records the address but
-omits `server.port` instead of assuming 80. The `url.full` attribute redacts
-credentials in both absolute URLs and network-path references
-(`//user:pass@host/path`) as `REDACTED:REDACTED`, and the client passes the URL
-to the transport without userinfo so the credentials do not become part of the
-host name. A non-empty `url.fragment` is recorded separately (an empty fragment
-is omitted). `user_agent.original` records the request's
-`User-Agent` value. A usable caller-supplied `Content-Length` selects
-fixed-length body framing, while a malformed or negative value is ignored and
-the body is sent with chunked encoding; `Transfer-Encoding` remains
-transport-managed.
+- **Server address and port.** Only URLs with an explicit scheme and authority
+  record `server.address` / `server.port`; a relative reference cannot
+  contribute those attributes. The default port is inferred only for `http`
+  (80) and `https` (443): an unknown scheme without an explicit port records
+  the address but omits `server.port` instead of assuming 80.
+- **URL fields and userinfo.** `url.full` redacts credentials in both absolute
+  URLs and network-path references (`//user:pass@host/path`) as
+  `REDACTED:REDACTED`, and the client passes the URL to the transport without
+  userinfo so the credentials do not become part of the host name. A non-empty
+  `url.fragment` is recorded separately; an empty fragment is omitted.
+- **User-Agent and request framing.** `user_agent.original` records the
+  request's `User-Agent` value. A usable caller-supplied `Content-Length`
+  selects fixed-length body framing, while a malformed or negative value is
+  ignored and the body is sent with chunked encoding; `Transfer-Encoding`
+  remains transport-managed.
 
 ## OTLP/HTTP export
 
@@ -1321,14 +1333,14 @@ bash scripts/check-hygiene.sh
 ```
 
 The async runtime, OTLP transport, and HTTP instrumentation packages declare
-`native+wasm` as their supported targets. The default `wasm` target compiles and
-tests them, and
-`moon check --target native` / `moon test --target native` cover the native
-backend; `wasm-gc` does not support these packages. The push/PR workflow
-`.github/workflows/ci.yml` runs both the default and native checks and the
-hygiene script, which includes `moon fmt --check`. A green CI therefore means
-both backends were compiled and tested, formatting is clean, and the repository
-hygiene checks passed.
+`native+wasm` as their supported targets. The default `wasm` target compiles
+and tests them, and `moon check --target native` / `moon test --target native`
+cover the native backend; `wasm-gc` does not support these packages.
+
+The push/PR workflow `.github/workflows/ci.yml` runs both the default and native
+checks and the hygiene script, which includes `moon fmt --check`. A green CI
+therefore means both backends were compiled and tested, formatting is clean,
+and the repository hygiene checks passed.
 
 ## Development
 
