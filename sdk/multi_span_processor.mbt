@@ -270,10 +270,13 @@ fn MultiSpanProcessor::run_shutdown_completions(
   for waiter in waiters {
     waiter()
   }
+  let mut finishing_round = false
   if self.shutdown_completions.val.length() > 0 {
     let deferred = self.shutdown_completions.val
     self.shutdown_completions.val = []
     let finishing = self.finishing_shutdown_completions.val
+    begin_shutdown_completion_round()
+    finishing_round = true
     let mut i = 0
     while i < deferred.length() {
       self.finishing_shutdown_completions.val = finishing ||
@@ -287,6 +290,9 @@ fn MultiSpanProcessor::run_shutdown_completions(
   self.shutdown_waiters.val = []
   for waiter in late_waiters {
     waiter()
+  }
+  if finishing_round {
+    end_shutdown_completion_round()
   }
 }
 

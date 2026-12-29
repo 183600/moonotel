@@ -664,7 +664,9 @@ pub fn TracerProviderSdk::shutdown(self : TracerProviderSdk) -> Unit {
     waiter()
   }
   for processor in to_shutdown {
-    processor.shutdown()
+    if !defer_processor_shutdown(processor) {
+      processor.shutdown()
+    }
   }
 }
 

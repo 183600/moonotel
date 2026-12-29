@@ -427,10 +427,12 @@ fn BatchSpanProcessor::run_shutdown_completions(
     self.shutdown_completions.clear()
     let finishing = self.finishing_shutdown_completions
     self.finishing_shutdown_completions = true
+    begin_shutdown_completion_round()
     for completion in deferred {
       completion()
     }
     self.finishing_shutdown_completions = finishing
+    end_shutdown_completion_round()
   }
   // A direct shutdown request may have arrived while the processor was marked
   // draining for the completion round. Finish it now that all providers have
