@@ -351,6 +351,7 @@ pub struct SimpleSpanProcessor {
   mut export_depth : Int32
   mut shutdown_pending : Bool
   mut completing_shutdowns : Bool
+  mut finishing_shutdown_completions : Bool
   shutdown_completions : Array[() -> Unit]
   pending_exports : Array[SpanData]
   mut export_failures : UInt64

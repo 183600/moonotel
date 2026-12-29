@@ -18,6 +18,7 @@ pub struct SimpleSpanProcessor {
   // observe this through `is_draining` and drain all their processors before
   // any provider closes a shared exporter.
   mut completing_shutdowns : Bool
+  mut finishing_shutdown_completions : Bool
   // Deferred provider shutdowns waiting for an in-flight callback to return.
   shutdown_completions : Array[() -> Unit]
   pending_exports : Array[SpanData]
@@ -37,6 +38,7 @@ pub fn SimpleSpanProcessor::new(
     export_depth: 0,
     shutdown_pending: false,
     completing_shutdowns: false,
+    finishing_shutdown_completions: false,
     shutdown_completions: [],
     pending_exports: [],
     export_failures: 0,
@@ -117,9 +119,11 @@ fn SimpleSpanProcessor::run_shutdown_completions(
   if self.shutdown_completions.length() > 0 {
     let deferred = self.shutdown_completions.copy()
     self.shutdown_completions.clear()
+    self.finishing_shutdown_completions = true
     for completion in deferred {
       completion()
     }
+    self.finishing_shutdown_completions = false
   }
   if self.shutdown_pending &&
     !self.shutdown_called &&
@@ -134,7 +138,10 @@ fn SimpleSpanProcessor::run_shutdown_completions(
 fn SimpleSpanProcessor::finish_pending_shutdown(
   self : SimpleSpanProcessor,
 ) -> Unit {
-  if self.export_depth != 0 || self.flushing || self.completing_shutdowns {
+  if self.export_depth != 0 ||
+    self.flushing ||
+    self.completing_shutdowns ||
+    self.finishing_shutdown_completions {
     return
   }
   if self.shutdown_completions.length() > 0 {
@@ -155,6 +162,7 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn force_flush(self) {
   if self.shutdown_started() ||
     self.flushing ||
     self.completing_shutdowns ||
+    self.finishing_shutdown_completions ||
     self.export_depth > 0 {
     return
   }
@@ -178,7 +186,10 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn shutdown(self) {
   if self.shutdown_called {
     return
   }
-  if self.flushing || self.completing_shutdowns || self.export_depth > 0 {
+  if self.flushing ||
+    self.completing_shutdowns ||
+    self.finishing_shutdown_completions ||
+    self.export_depth > 0 {
     // An exporter callback is still on the stack. The outermost callback owns
     // the exporter and closes it after the callback returns.
     self.shutdown_pending = true
