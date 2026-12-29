@@ -24,7 +24,7 @@ pub impl @sdk.SpanExporter for SimpleSecondRoundSharedExporter with fn shutdown(
   self.shutdowns.val = self.shutdowns.val + 1
 }
 
-test "simple second completion round keeps a shared exporter open for remaining providers" {
+fn simple_second_round_scenario(shutdown_directly : Bool) -> Unit raise {
   let exporter : SimpleSecondRoundSharedExporter = {
     exported: Ref([]),
     shutdowns: Ref(0),
@@ -46,11 +46,23 @@ test "simple second completion round keeps a shared exporter open for remaining 
   simple.set_shutdown_completion(() => first.shutdown())
   simple.set_shutdown_completion(() => second.shutdown())
   simple.set_shutdown_completion(() => batch.on_end(probe_span("late")))
-  simple.force_flush()
+  if shutdown_directly {
+    simple.shutdown()
+  } else {
+    simple.force_flush()
+  }
   assert_eq(exporter.exported.val, ["late"])
   assert_eq(exporter.shutdowns.val, 2)
   assert_true(first.is_shutdown())
   assert_true(second.is_shutdown())
   assert_true(simple.is_shutdown())
   assert_true(batch.is_shutdown())
+}
+
+test "simple direct shutdown keeps shared exporter open across completion rounds" {
+  simple_second_round_scenario(true)
+}
+
+test "simple force flush keeps shared exporter open across completion rounds" {
+  simple_second_round_scenario(false)
 }

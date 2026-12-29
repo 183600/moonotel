@@ -199,6 +199,7 @@ pub impl SpanProcessor for SimpleSpanProcessor with fn shutdown(self) {
   }
   self.shutdown_pending = false
   self.shutdown_called = true
+  self.run_shutdown_completions()
   self.exporter.shutdown()
   self.run_shutdown_completions()
 }
