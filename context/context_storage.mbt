@@ -274,18 +274,29 @@ fn installed_matches(
 // from this context from an unrelated attachment that switched to equal data.
 
 ///|
+fn append_unique_ids(target : Array[UInt64], ids : Array[UInt64]) -> Unit {
+  for id in ids {
+    if !target.contains(id) {
+      target.push(id)
+    }
+  }
+}
+
+///|
 fn attachment_ancestors(
   backend : ContextStorage,
   previous : Context,
 ) -> Array[UInt64] {
+  let ancestors : Array[UInt64] = []
   let mut i = pending_attachments.length() - 1
   while i >= 0 {
     let entry = pending_attachments.unsafe_get(i)
     if physical_equal(entry.backend, backend) &&
       installed_matches(previous, entry.installed, entry.preserves_identity) {
-      let ancestors = entry.ancestors.copy()
-      ancestors.push(entry.entry_id)
-      return ancestors
+      append_unique_ids(ancestors, entry.ancestors)
+      if !ancestors.contains(entry.entry_id) {
+        ancestors.push(entry.entry_id)
+      }
     }
     i = i - 1
   }
@@ -294,11 +305,11 @@ fn attachment_ancestors(
     let scope = active_context_scopes.unsafe_get(j)
     if physical_equal(scope.backend, backend) &&
       scope_context_matches(previous, scope.context, scope.preserves_identity) {
-      return scope.ancestors.copy()
+      append_unique_ids(ancestors, scope.ancestors)
     }
     j = j - 1
   }
-  []
+  ancestors
 }
 
 // Replace the storage backend and return the previous one (pass it back to
@@ -409,7 +420,9 @@ pub fn detach(previous : Context) -> Unit {
     let mut scope_index = 0
     while scope_index < active_context_scopes.length() {
       let scope = active_context_scopes.unsafe_get(scope_index)
-      if physical_equal(scope.backend, backend) && scope.scope_id > scope_id {
+      if physical_equal(scope.backend, backend) &&
+        scope.scope_id > scope_id &&
+        scope.ancestors.contains(entry.entry_id) {
         let matches = scope_context_matches(
           current,
           scope.context,
