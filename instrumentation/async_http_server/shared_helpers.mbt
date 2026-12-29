@@ -9,6 +9,7 @@ fn parse_port(text : StringView) -> Int32 {
 }
 
 ///|
+#warnings("-unused_value")
 fn is_hex_code(code : Int32) -> Bool {
   @http_common.is_hex_code(code)
 }
@@ -19,11 +20,13 @@ fn has_invalid_reg_name_percent(text : StringView) -> Bool {
 }
 
 ///|
+#warnings("-unused_value")
 fn is_hex_group(text : StringView) -> Bool {
   @http_common.is_hex_group(text)
 }
 
 ///|
+#warnings("-unused_value")
 fn is_ipv4_octet(text : StringView) -> Bool {
   @http_common.is_ipv4_octet(text)
 }
@@ -34,21 +37,25 @@ fn is_ipv4_literal(text : StringView) -> Bool {
 }
 
 ///|
+#warnings("-unused_value")
 fn count_ipv6_side_groups(text : StringView, allow_ipv4_tail : Bool) -> Int32 {
   @http_common.count_ipv6_side_groups(text, allow_ipv4_tail)
 }
 
 ///|
+#warnings("-unused_value")
 fn is_valid_ipv6_zone(zone : StringView) -> Bool {
   @http_common.is_valid_ipv6_zone(zone)
 }
 
 ///|
+#warnings("-unused_value")
 fn is_ipvfuture_char(code : Int32) -> Bool {
   @http_common.is_ipvfuture_char(code)
 }
 
 ///|
+#warnings("-unused_value")
 fn is_ipvfuture_literal(text : StringView) -> Bool {
   @http_common.is_ipvfuture_literal(text)
 }
@@ -64,6 +71,7 @@ fn trim_header_ows(value : StringView) -> StringView {
 }
 
 ///|
+#warnings("-unused_value")
 fn is_http_token_code(code : Int32) -> Bool {
   @http_common.is_http_token_code(code)
 }
