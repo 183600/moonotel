@@ -232,7 +232,8 @@ test "response_body_size_for_request_omits_no_body_statuses" {
     ),
     Some(42),
   )
-  // HEAD continues to use Content-Length as the representation size.
+  // HEAD continues to use Content-Length as the representation size, except
+  // where the response status forbids the header outright.
   assert_eq(
     response_body_size_for_request(
       @http.RequestMethod::Head,
@@ -243,6 +244,28 @@ test "response_body_size_for_request_omits_no_body_statuses" {
     ),
     Some(42),
   )
+  assert_eq(
+    response_body_size_for_request(
+      @http.RequestMethod::Head,
+      headers,
+      0,
+      true,
+      status_code=304,
+    ),
+    Some(42),
+  )
+  for status_code in [100, 204] {
+    assert_eq(
+      response_body_size_for_request(
+        @http.RequestMethod::Head,
+        headers,
+        0,
+        true,
+        status_code~,
+      ),
+      None,
+    )
+  }
 }
 
 ///|

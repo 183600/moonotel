@@ -760,7 +760,8 @@ carries no payload (`1xx`, `204`, `304`, or a successful `CONNECT`) omits the
 response body size even when a server sends a stray `Content-Length`. For a
 `HEAD` response, which carries no payload, both wrappers use a valid
 `Content-Length` header as the size of the representation, as recommended by
-the semantic conventions.
+the semantic conventions, unless the response status (such as `1xx` or `204`)
+forbids that header.
 
 ### Server
 

@@ -725,9 +725,6 @@ fn response_body_size(
 }
 
 // Whether the async HTTP client treats the response as carrying no payload.
-// Content-Length on these responses describes something other than a response
-// body (or is forbidden outright), so it must not become the recorded body
-// size.
 
 ///|
 fn response_body_suppressed(
@@ -742,13 +739,29 @@ fn response_body_suppressed(
   }
 }
 
+// Statuses for which RFC 9110 forbids `Content-Length`, regardless of the
+// request method. A HEAD response normally uses Content-Length as the
+// representation size, but a forbidden header on 1xx or 204 is not usable.
+
+///|
+fn response_forbids_content_length(
+  request_method : @http.RequestMethod,
+  status_code : Int32,
+) -> Bool {
+  match (request_method, status_code) {
+    (Connect, 200..<300) => true
+    (_, 100..<200 | 204) => true
+    _ => false
+  }
+}
+
 // Choose the `http.response.body.size` recorded for a completed response. A
 // HEAD response has no payload, but the HTTP semantic conventions define its
 // body size as the `Content-Length` header, which describes the representation
-// a GET would return. Other no-body responses omit the attribute even if a
-// server sends a stray Content-Length: the transport does not read a body, so
-// that field does not describe the response payload. Other methods keep the
-// known non-zero body size.
+// a GET would return, unless the status forbids that header. Other no-body
+// responses omit the attribute even if a server sends a stray Content-Length:
+// the transport does not read a body, so that field does not describe the
+// response payload. Other methods keep the known non-zero body size.
 
 ///|
 fn response_body_size_for_request(
@@ -759,20 +772,24 @@ fn response_body_size_for_request(
   status_code? : Int32,
 ) -> Int32? {
   let status_code = status_code.unwrap_or(200)
-  let size = match request_method {
-    Head =>
-      match headers.get(@http.CaseInsensitiveString("content-length")) {
-        Some(value) => declared_response_body_size(value)
-        None => None
-      }
-    _ =>
-      if response_body_suppressed(request_method, status_code) {
-        None
-      } else if body_size > 0 {
-        response_body_size(headers, body_size, auto_decompress)
-      } else {
-        None
-      }
+  let size = if response_forbids_content_length(request_method, status_code) {
+    None
+  } else {
+    match request_method {
+      Head =>
+        match headers.get(@http.CaseInsensitiveString("content-length")) {
+          Some(value) => declared_response_body_size(value)
+          None => None
+        }
+      _ =>
+        if response_body_suppressed(request_method, status_code) {
+          None
+        } else if body_size > 0 {
+          response_body_size(headers, body_size, auto_decompress)
+        } else {
+          None
+        }
+    }
   }
   match size {
     Some(size) if size > 0 => Some(size)
