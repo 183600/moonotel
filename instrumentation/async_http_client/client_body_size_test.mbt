@@ -379,3 +379,38 @@ async test "client span omits no-body response content-length sizes" {
     }
   }
 }
+
+///|
+async test "client span omits a 205 response body size" {
+  let (tracer, exporter) = body_size_tracer("client-body-size-reset-content")
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((_request, _body, conn) => {
+        // A 205 response must not contain content. If a non-compliant server
+        // nonetheless sends bytes, the transport reads them, so the
+        // instrumentation must suppress the body size by status semantics.
+        conn.send_response(205, "Reset Content", extra_headers={
+          "Content-Length": "5",
+        })
+        conn.write("hello")
+        conn.end_response()
+      })
+    }
+    let (response, body) = @async_http_client.get(
+      "http://127.0.0.1:\{port}/reset-content",
+      tracer~,
+    )
+    assert_eq(response.code, 205)
+    assert_eq(body.text(), "hello")
+    @async.sleep(50)
+    assert_eq(exporter.spans.val.length(), 1)
+    let data = exporter.spans.val[0]
+    assert_eq(
+      data.attributes.get(@sdk.HTTP_RESPONSE_STATUS_CODE),
+      Some(@sdk.IntValue(205)),
+    )
+    assert_eq(data.attributes.get(@sdk.HTTP_RESPONSE_BODY_SIZE), None)
+  }
+}

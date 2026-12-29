@@ -724,7 +724,9 @@ fn response_body_size(
   Some(declared.unwrap_or(body_size))
 }
 
-// Whether the async HTTP client treats the response as carrying no payload.
+// Whether `http.response.body.size` omits the response payload. Besides HEAD
+// and successful CONNECT, RFC 9110 forbids content for 1xx, 204, 205 and 304
+// responses.
 
 ///|
 fn response_body_suppressed(
@@ -734,7 +736,7 @@ fn response_body_suppressed(
   match (request_method, status_code) {
     (Head, _) => true
     (Connect, 200..<300) => true
-    (_, 100..<200 | 204 | 304) => true
+    (_, 100..<200 | 204 | 205 | 304) => true
     _ => false
   }
 }

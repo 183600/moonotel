@@ -756,9 +756,9 @@ unreliable) and the UTF-8 length of the response body it writes. The client
 records the size of the in-memory request body it sends and the response size
 implied by the response framing; an automatically decompressed response
 without a trustworthy `Content-Length` keeps its size unknown. A response that
-carries no payload (`1xx`, `204`, `304`, or a successful `CONNECT`) omits the
-response body size even when a server sends a stray `Content-Length`. For a
-`HEAD` response, which carries no payload, both wrappers use a valid
+carries no payload (`1xx`, `204`, `205`, `304`, or a successful `CONNECT`)
+omits the response body size even when a server sends a stray `Content-Length`.
+For a `HEAD` response, which carries no payload, both wrappers use a valid
 `Content-Length` header as the size of the representation, as recommended by
 the semantic conventions, unless the response status (such as `1xx` or `204`)
 forbids that header.

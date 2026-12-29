@@ -193,10 +193,10 @@ test "response_body_size_for_request_omits_no_body_statuses" {
   let headers : @http.Headers = Map([
     (@http.CaseInsensitiveString("Content-Length"), "42"),
   ])
-  for status_code in [100, 101, 199, 204, 304] {
-    // The transport discards the payload for these statuses, so even a
-    // compliant Content-Length that describes the selected representation is
-    // not the size of a response body.
+  for status_code in [100, 101, 199, 204, 205, 304] {
+    // The response status forbids payload content, so even a compliant
+    // Content-Length that describes the selected representation is not the
+    // size of a response body.
     assert_eq(
       response_body_size_for_request(
         @http.RequestMethod::Get,
