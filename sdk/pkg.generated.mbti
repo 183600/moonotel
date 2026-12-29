@@ -149,6 +149,7 @@ pub struct BatchSpanProcessor {
   mut flushing : Bool
   mut shutdown_pending : Bool
   mut exporter_closed : Bool
+  mut finishing_shutdown_completions : Bool
   mut export_depth : Int32
   mut dropped_spans : UInt64
   mut export_failures : UInt64
@@ -233,6 +234,7 @@ pub struct MultiSpanProcessor {
   shutdown_epoch : @ref.Ref[UInt64]
   draining : @ref.Ref[Bool]
   completing_shutdowns : @ref.Ref[Bool]
+  finishing_shutdown_completions : @ref.Ref[Bool]
   provider_owned_drain : @ref.Ref[Bool]
   flushing : @ref.Ref[Bool]
   flushing_owner : @ref.Ref[Array[&SpanProcessor]?]

@@ -26,6 +26,7 @@ pub struct MultiSpanProcessor {
   // observe this through `is_draining` and drain all their processors before
   // any provider closes a shared exporter.
   completing_shutdowns : Ref[Bool]
+  finishing_shutdown_completions : Ref[Bool]
   // Whether the active drain was requested by a provider shutdown. Shared with
   // copies because copies share the drain guard. A provider-owned drain leaves
   // deferred shutdowns to the provider's later shutdown pass; a direct drain
@@ -81,6 +82,7 @@ pub fn MultiSpanProcessor::new(
     shutdown_epoch: Ref(0),
     draining: Ref(false),
     completing_shutdowns: Ref(false),
+    finishing_shutdown_completions: Ref(false),
     provider_owned_drain: Ref(false),
     flushing: Ref(false),
     flushing_owner: Ref(None),
@@ -201,7 +203,10 @@ fn MultiSpanProcessor::force_flush_children(
 pub impl SpanProcessor for MultiSpanProcessor with fn force_flush(self) {
   // A shutdown in progress owns the children, including one whose own drain
   // is still pending while a deferred shutdown waits for it.
-  if self.draining.val || self.completing_shutdowns.val || self.is_draining() {
+  if self.draining.val ||
+    self.completing_shutdowns.val ||
+    self.finishing_shutdown_completions.val ||
+    self.is_draining() {
     return
   }
   // An exporter callback is still on the stack. Flushing a sibling child that
@@ -268,9 +273,15 @@ fn MultiSpanProcessor::run_shutdown_completions(
   if self.shutdown_completions.val.length() > 0 {
     let deferred = self.shutdown_completions.val
     self.shutdown_completions.val = []
-    for completion in deferred {
-      completion()
+    let finishing = self.finishing_shutdown_completions.val
+    let mut i = 0
+    while i < deferred.length() {
+      self.finishing_shutdown_completions.val = finishing ||
+        i + 1 < deferred.length()
+      deferred[i]()
+      i = i + 1
     }
+    self.finishing_shutdown_completions.val = finishing
   }
   let late_waiters = self.shutdown_waiters.val
   self.shutdown_waiters.val = []
@@ -421,7 +432,9 @@ pub impl SpanProcessor for MultiSpanProcessor with fn shutdown(self) {
   // A child processor or exporter may call back into `shutdown`; let the outer
   // call finish the drain and shutdown sequence. A copy may own children the
   // outer call does not, so queue its shutdown until the outer one finishes.
-  if self.draining.val || self.completing_shutdowns.val {
+  if self.draining.val ||
+    self.completing_shutdowns.val ||
+    self.finishing_shutdown_completions.val {
     self.shutdown_waiters.val.push(() => self.shutdown())
     return
   }

@@ -41,6 +41,7 @@ pub struct BatchSpanProcessor {
   // defer the close until a provider completion has drained sibling
   // processors that share the exporter.
   mut exporter_closed : Bool
+  mut finishing_shutdown_completions : Bool
   // Number of `export_spans` calls currently on the stack. An exporter may
   // end a span from `export_spans`, which recursively flushes the queue.
   mut export_depth : Int32
@@ -82,6 +83,7 @@ pub fn BatchSpanProcessor::new(
     flushing: false,
     shutdown_pending: false,
     exporter_closed: false,
+    finishing_shutdown_completions: false,
     export_depth: 0,
     dropped_spans: 0,
     export_failures: 0,
@@ -268,7 +270,10 @@ fn BatchSpanProcessor::flush_batch_at(
 fn BatchSpanProcessor::finish_pending_shutdown(
   self : BatchSpanProcessor,
 ) -> Unit {
-  if self.export_depth != 0 || self.flushing || self.draining {
+  if self.export_depth != 0 ||
+    self.flushing ||
+    self.draining ||
+    self.finishing_shutdown_completions {
     return
   }
   if self.shutdown_pending && !self.shutdown_called {
@@ -420,17 +425,27 @@ fn BatchSpanProcessor::run_shutdown_completions(
   if self.shutdown_completions.length() > 0 {
     let deferred = self.shutdown_completions.copy()
     self.shutdown_completions.clear()
+    let finishing = self.finishing_shutdown_completions
+    self.finishing_shutdown_completions = true
     for completion in deferred {
       completion()
     }
+    self.finishing_shutdown_completions = finishing
   }
   // A direct shutdown request may have arrived while the processor was marked
   // draining for the completion round. Finish it now that all providers have
   // had a chance to drain their processors.
-  if self.shutdown_pending &&
-    !self.shutdown_called &&
+  if self.shutdown_called {
+    if !self.draining &&
+      !self.flushing &&
+      !self.finishing_shutdown_completions &&
+      self.export_depth == 0 {
+      self.shutdown_exporter()
+    }
+  } else if self.shutdown_pending &&
     !self.draining &&
     !self.flushing &&
+    !self.finishing_shutdown_completions &&
     self.export_depth == 0 {
     self.shutdown_pending = false
     self.shutdown()
@@ -525,12 +540,15 @@ fn BatchSpanProcessor::shutdown_exporter(self : BatchSpanProcessor) -> Unit {
 ///|
 pub impl SpanProcessor for BatchSpanProcessor with fn shutdown(self) {
   if self.shutdown_called {
-    if !self.draining && !self.flushing && self.export_depth == 0 {
+    if !self.draining &&
+      !self.flushing &&
+      !self.finishing_shutdown_completions &&
+      self.export_depth == 0 {
       self.shutdown_exporter()
     }
     return
   }
-  if self.draining {
+  if self.draining || self.finishing_shutdown_completions {
     // A drain is in progress (and may have triggered this call through the
     // exporter). The outer drain owns the queue and will close the exporter.
     // A direct drain runs the deferred shutdown when it finishes; a

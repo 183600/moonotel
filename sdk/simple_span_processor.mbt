@@ -119,15 +119,17 @@ fn SimpleSpanProcessor::run_shutdown_completions(
   if self.shutdown_completions.length() > 0 {
     let deferred = self.shutdown_completions.copy()
     self.shutdown_completions.clear()
+    let finishing = self.finishing_shutdown_completions
     self.finishing_shutdown_completions = true
     for completion in deferred {
       completion()
     }
-    self.finishing_shutdown_completions = false
+    self.finishing_shutdown_completions = finishing
   }
   if self.shutdown_pending &&
     !self.shutdown_called &&
     !self.flushing &&
+    !self.finishing_shutdown_completions &&
     self.export_depth == 0 {
     self.shutdown_pending = false
     self.shutdown()
