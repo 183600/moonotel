@@ -50,12 +50,14 @@ let storage : Ref[ContextStorage] = Ref({
 
 ///|
 priv struct PendingAttachment {
+  entry_id : UInt64
   token : Context
   previous : Context
   backend : ContextStorage
   installed : Context
   preserves_identity : Bool
   scope_id : UInt64
+  ancestors : Array[UInt64]
 }
 
 ///|
@@ -64,6 +66,7 @@ priv struct ActiveContextScope {
   scope_id : UInt64
   context : Context
   preserves_identity : Bool
+  ancestors : Array[UInt64]
 }
 
 ///|
@@ -79,6 +82,15 @@ let scope_counter : Ref[UInt64] = Ref(0)
 fn next_scope_id() -> UInt64 {
   scope_counter.val = scope_counter.val + 1
   scope_counter.val
+}
+
+///|
+let attachment_counter : Ref[UInt64] = Ref(0)
+
+///|
+fn next_attachment_id() -> UInt64 {
+  attachment_counter.val = attachment_counter.val + 1
+  attachment_counter.val
 }
 
 ///|
@@ -112,7 +124,7 @@ fn active_scope_id(backend : ContextStorage, previous : Context) -> UInt64 {
         let entry = pending_attachments.unsafe_get(j)
         if physical_equal(entry.backend, backend) &&
           entry.scope_id == scope.scope_id &&
-          installed_matches(previous, entry.installed, scope.preserves_identity) {
+          installed_matches(previous, entry.installed, entry.preserves_identity) {
           return scope.scope_id
         }
         j = j - 1
@@ -256,6 +268,39 @@ fn installed_matches(
   }
 }
 
+// Attachment ancestors in the same logical flow, identified by attachment id.
+// When a backend reconstructs values, equal content in another flow can look
+// like the previous context; ancestry still distinguishes an attachment made
+// from this context from an unrelated attachment that switched to equal data.
+
+///|
+fn attachment_ancestors(
+  backend : ContextStorage,
+  previous : Context,
+) -> Array[UInt64] {
+  let mut i = pending_attachments.length() - 1
+  while i >= 0 {
+    let entry = pending_attachments.unsafe_get(i)
+    if physical_equal(entry.backend, backend) &&
+      installed_matches(previous, entry.installed, entry.preserves_identity) {
+      let ancestors = entry.ancestors.copy()
+      ancestors.push(entry.entry_id)
+      return ancestors
+    }
+    i = i - 1
+  }
+  let mut j = active_context_scopes.length() - 1
+  while j >= 0 {
+    let scope = active_context_scopes.unsafe_get(j)
+    if physical_equal(scope.backend, backend) &&
+      scope_context_matches(previous, scope.context, scope.preserves_identity) {
+      return scope.ancestors.copy()
+    }
+    j = j - 1
+  }
+  []
+}
+
 // Replace the storage backend and return the previous one (pass it back to
 // restore the default behavior). Intended for runtime integrations that can
 // scope the current context to a logical flow.
@@ -282,6 +327,8 @@ pub fn attach(context : Context) -> Context {
   let backend = storage.val
   let previous = (backend.current)()
   let scope_id = active_scope_id(backend, previous)
+  let ancestors = attachment_ancestors(backend, previous)
+  let entry_id = next_attachment_id()
   // Install a distinct identity while preserving the exact Context value.
   // `detach` compares the backend's current context with this copy to tell a
   // newer attachment in another task-aware flow from a newer attachment in
@@ -298,12 +345,14 @@ pub fn attach(context : Context) -> Context {
   // attach.
   let token = { ..previous, is_attach_token: true, }
   pending_attachments.push({
+    entry_id,
     token,
     previous,
     backend,
     installed,
     preserves_identity,
     scope_id,
+    ancestors,
   })
   token
 }
@@ -361,11 +410,11 @@ pub fn detach(previous : Context) -> Unit {
     while scope_index < active_context_scopes.length() {
       let scope = active_context_scopes.unsafe_get(scope_index)
       if physical_equal(scope.backend, backend) && scope.scope_id > scope_id {
-        let matches = if preserves_identity {
-          physical_equal(current, scope.context)
-        } else {
-          contexts_equivalent(current, scope.context)
-        }
+        let matches = scope_context_matches(
+          current,
+          scope.context,
+          scope.preserves_identity,
+        )
         if matches {
           scope_owns_current = true
           break
@@ -408,6 +457,7 @@ pub fn detach(previous : Context) -> Unit {
     while newer < pending_attachments.length() {
       let pending = pending_attachments.unsafe_get(newer)
       if physical_equal(pending.backend, backend) &&
+        pending.ancestors.contains(entry.entry_id) &&
         (
           !active_matches ||
           installed_matches(
@@ -486,10 +536,17 @@ fn begin_context_scope(
   let backend = storage.val
   let scope_id = next_scope_id()
   let previous = (backend.current)()
+  let ancestors = attachment_ancestors(backend, previous)
   let existing = pending_attachments.copy()
   (backend.set)(context)
   let preserves_identity = physical_equal((backend.current)(), context)
-  active_context_scopes.push({ backend, scope_id, context, preserves_identity, })
+  active_context_scopes.push({
+    backend,
+    scope_id,
+    context,
+    preserves_identity,
+    ancestors,
+  })
   (backend, scope_id, previous, existing)
 }
 
