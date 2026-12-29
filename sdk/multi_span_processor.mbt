@@ -277,12 +277,9 @@ fn MultiSpanProcessor::run_shutdown_completions(
     let finishing = self.finishing_shutdown_completions.val
     begin_shutdown_completion_round()
     finishing_round = true
-    let mut i = 0
-    while i < deferred.length() {
-      self.finishing_shutdown_completions.val = finishing ||
-        i + 1 < deferred.length()
-      deferred[i]()
-      i = i + 1
+    self.finishing_shutdown_completions.val = true
+    for completion in deferred {
+      completion()
     }
     self.finishing_shutdown_completions.val = finishing
   }
