@@ -342,3 +342,40 @@ async test "client span records a close-delimited manual compressed body size" {
     )
   }
 }
+
+///|
+async test "client span omits no-body response content-length sizes" {
+  let (tracer, exporter) = body_size_tracer("client-body-size-no-body")
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((request, _body, conn) => {
+        let status = if request.path == "/no-content" { 204 } else { 304 }
+        conn.send_response(
+          status,
+          if status == 204 {
+            "No Content"
+          } else {
+            "Not Modified"
+          },
+          extra_headers={ "Content-Length": "5" },
+        )
+        conn.end_response()
+      })
+    }
+    for path in ["/no-content", "/not-modified"] {
+      let (response, body) = @async_http_client.get(
+        "http://127.0.0.1:\{port}\{path}",
+        tracer~,
+      )
+      assert_eq(response.code, if path == "/no-content" { 204 } else { 304 })
+      assert_eq(body.text(), "")
+    }
+    @async.sleep(50)
+    assert_eq(exporter.spans.val.length(), 2)
+    for data in exporter.spans.val {
+      assert_eq(data.attributes.get(@sdk.HTTP_RESPONSE_BODY_SIZE), None)
+    }
+  }
+}

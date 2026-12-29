@@ -187,3 +187,79 @@ test "response_body_size_for_request_keeps_non_head_zero_body_omitted" {
     Some(42),
   )
 }
+
+///|
+test "response_body_size_for_request_omits_no_body_statuses" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Length"), "42"),
+  ])
+  for status_code in [100, 101, 199, 204, 304] {
+    // The transport discards the payload for these statuses, so even a
+    // compliant Content-Length that describes the selected representation is
+    // not the size of a response body.
+    assert_eq(
+      response_body_size_for_request(
+        @http.RequestMethod::Get,
+        headers,
+        5,
+        true,
+        status_code~,
+      ),
+      None,
+    )
+  }
+  for status_code in [200, 201, 299] {
+    assert_eq(
+      response_body_size_for_request(
+        @http.RequestMethod::Connect,
+        headers,
+        5,
+        false,
+        status_code~,
+      ),
+      None,
+    )
+  }
+  // An unsuccessful CONNECT response is an ordinary response that can carry a
+  // body, so the header still describes its size.
+  assert_eq(
+    response_body_size_for_request(
+      @http.RequestMethod::Connect,
+      headers,
+      5,
+      false,
+      status_code=300,
+    ),
+    Some(42),
+  )
+  // HEAD continues to use Content-Length as the representation size.
+  assert_eq(
+    response_body_size_for_request(
+      @http.RequestMethod::Head,
+      headers,
+      0,
+      true,
+      status_code=200,
+    ),
+    Some(42),
+  )
+}
+
+///|
+test "response_body_size_for_request_keeps_no_body_guard_for_204_and_304" {
+  let headers : @http.Headers = Map([
+    (@http.CaseInsensitiveString("Content-Length"), "5"),
+  ])
+  for status_code in [204, 304] {
+    assert_eq(
+      response_body_size_for_request(
+        @http.RequestMethod::Get,
+        headers,
+        0,
+        true,
+        status_code~,
+      ),
+      None,
+    )
+  }
+}
