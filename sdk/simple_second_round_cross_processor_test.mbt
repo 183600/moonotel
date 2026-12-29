@@ -1,9 +1,11 @@
+///|
 struct SimpleCrossProcessorExporter {
   exported : Ref[Array[String]]
   shutdowns : Ref[Int32]
   mut closed : Bool
 }
 
+///|
 pub impl @sdk.SpanExporter for SimpleCrossProcessorExporter with fn export_spans(
   self,
   spans,
@@ -17,11 +19,15 @@ pub impl @sdk.SpanExporter for SimpleCrossProcessorExporter with fn export_spans
   @sdk.ExportSuccess
 }
 
-pub impl @sdk.SpanExporter for SimpleCrossProcessorExporter with fn shutdown(self) {
+///|
+pub impl @sdk.SpanExporter for SimpleCrossProcessorExporter with fn shutdown(
+  self,
+) {
   self.closed = true
   self.shutdowns.val = self.shutdowns.val + 1
 }
 
+///|
 test "provider sibling processors keep a shared exporter open across completion rounds" {
   let exporter : SimpleCrossProcessorExporter = {
     exported: Ref([]),

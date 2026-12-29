@@ -1,9 +1,11 @@
+///|
 struct SimpleSecondRoundSharedExporter {
   exported : Ref[Array[String]]
   shutdowns : Ref[Int32]
   mut closed : Bool
 }
 
+///|
 pub impl @sdk.SpanExporter for SimpleSecondRoundSharedExporter with fn export_spans(
   self,
   spans,
@@ -17,6 +19,7 @@ pub impl @sdk.SpanExporter for SimpleSecondRoundSharedExporter with fn export_sp
   @sdk.ExportSuccess
 }
 
+///|
 pub impl @sdk.SpanExporter for SimpleSecondRoundSharedExporter with fn shutdown(
   self,
 ) {
@@ -24,6 +27,7 @@ pub impl @sdk.SpanExporter for SimpleSecondRoundSharedExporter with fn shutdown(
   self.shutdowns.val = self.shutdowns.val + 1
 }
 
+///|
 fn simple_second_round_scenario(shutdown_directly : Bool) -> Unit raise {
   let exporter : SimpleSecondRoundSharedExporter = {
     exported: Ref([]),
@@ -59,10 +63,12 @@ fn simple_second_round_scenario(shutdown_directly : Bool) -> Unit raise {
   assert_true(batch.is_shutdown())
 }
 
+///|
 test "simple direct shutdown keeps shared exporter open across completion rounds" {
   simple_second_round_scenario(true)
 }
 
+///|
 test "simple force flush keeps shared exporter open across completion rounds" {
   simple_second_round_scenario(false)
 }

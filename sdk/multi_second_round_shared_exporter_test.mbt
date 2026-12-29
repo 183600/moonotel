@@ -1,9 +1,11 @@
+///|
 struct MultiSecondRoundSharedExporter {
   exported : Ref[Array[String]]
   shutdowns : Ref[Int32]
   mut closed : Bool
 }
 
+///|
 pub impl @sdk.SpanExporter for MultiSecondRoundSharedExporter with fn export_spans(
   self,
   spans,
@@ -17,11 +19,15 @@ pub impl @sdk.SpanExporter for MultiSecondRoundSharedExporter with fn export_spa
   @sdk.ExportSuccess
 }
 
-pub impl @sdk.SpanExporter for MultiSecondRoundSharedExporter with fn shutdown(self) {
+///|
+pub impl @sdk.SpanExporter for MultiSecondRoundSharedExporter with fn shutdown(
+  self,
+) {
   self.closed = true
   self.shutdowns.val = self.shutdowns.val + 1
 }
 
+///|
 test "multi second completion round keeps a shared exporter open for remaining providers" {
   let exporter : MultiSecondRoundSharedExporter = {
     exported: Ref([]),
