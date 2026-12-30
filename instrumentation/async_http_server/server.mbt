@@ -1671,11 +1671,7 @@ pub async fn ServerCall::respond(
         // RFC 9110 also forbids the header on 1xx, 204, and successful
         // CONNECT responses, where it cannot describe a body.
         if name.to_lower() == "content-length" {
-          if drop_response_content_length(
-            self.request.meth,
-            status_code,
-            value,
-          ) {
+          if drop_response_content_length(self.request.meth, status_code, value) {
             continue
           }
           extra_headers.set(
