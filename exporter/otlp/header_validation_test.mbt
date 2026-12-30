@@ -98,3 +98,30 @@ test "header_validation_rejects_non_tab_control_characters" {
   assert_true(@otlp.is_valid_http_header_value(""))
   assert_true(@otlp.is_valid_http_header_value("\t"))
 }
+
+///|
+test "env_headers_reject_crlf_at_pair_edges" {
+  @env.set_env_var(
+    "OTEL_EXPORTER_OTLP_HEADERS", "x-leading=\r\nvalue,x-trailing=value\r\n,x-name\r\n=value,x-spaced= ok ,x-tab=\tok\t",
+  )
+  let config = @otlp.OtlpHttpConfig::from_env()
+  @env.unset_env_var("OTEL_EXPORTER_OTLP_HEADERS")
+  assert_eq(config.headers.get("x-leading"), None)
+  assert_eq(config.headers.get("x-trailing"), None)
+  assert_eq(config.headers.get("x-name"), None)
+  assert_eq(config.headers.get("x-spaced"), Some("ok"))
+  assert_eq(config.headers.get("x-tab"), Some("ok"))
+}
+
+///|
+test "env_headers_reject_crlf_at_variable_edges" {
+  @env.set_env_var("OTEL_EXPORTER_OTLP_HEADERS", "x-generic=1\r\n")
+  let generic = @otlp.OtlpHttpConfig::from_env()
+  @env.unset_env_var("OTEL_EXPORTER_OTLP_HEADERS")
+  assert_eq(generic.headers.get("x-generic"), None)
+
+  @env.set_env_var("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "x-traces=2\r\n")
+  let specific = @otlp.OtlpHttpConfig::from_env()
+  @env.unset_env_var("OTEL_EXPORTER_OTLP_TRACES_HEADERS")
+  assert_eq(specific.headers.get("x-traces"), None)
+}

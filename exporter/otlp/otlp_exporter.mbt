@@ -539,11 +539,11 @@ fn merge_valid_headers(
 ///|
 fn parse_headers(value : String) -> Map[String, String] {
   let headers = Map([])
-  for pair in value.split(",") {
-    match pair.trim().split_once("=") {
+  for raw_pair in value.split(",") {
+    match @http_common.trim_header_ows(raw_pair).split_once("=") {
       Some((key, header_value)) => {
-        let trimmed_key = key.trim()
-        let trimmed_value = header_value.trim()
+        let trimmed_key = @http_common.trim_header_ows(key)
+        let trimmed_value = @http_common.trim_header_ows(header_value)
         // Validate the raw value before decoding: lossy decoding must not turn
         // an unpaired surrogate into a valid replacement character.
         let raw_value_is_valid = is_valid_http_header_value(
@@ -572,6 +572,18 @@ fn parse_headers(value : String) -> Map[String, String] {
 fn non_blank_env_value(name : String) -> String? {
   match @env.get_env_var(name) {
     Some(value) => non_blank_trimmed(value)
+    None => None
+  }
+}
+
+// Like `non_blank_env_value`, but preserves surrounding whitespace for header
+// list parsing. Only blank variables are treated as unset; CR/LF adjacent to a
+// field must remain visible to validation instead of being trimmed away.
+
+///|
+fn header_env_value(name : String) -> String? {
+  match @env.get_env_var(name) {
+    Some(value) => if value.trim() == "" { None } else { Some(value) }
     None => None
   }
 }
@@ -676,11 +688,11 @@ pub fn OtlpHttpConfig::from_env() -> OtlpHttpConfig {
   let traces_endpoint = non_blank_env_value(
     "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
   )
-  let headers = match non_blank_env_value("OTEL_EXPORTER_OTLP_HEADERS") {
+  let headers = match header_env_value("OTEL_EXPORTER_OTLP_HEADERS") {
     Some(value) => parse_headers(value)
     None => Map([])
   }
-  match non_blank_env_value("OTEL_EXPORTER_OTLP_TRACES_HEADERS") {
+  match header_env_value("OTEL_EXPORTER_OTLP_TRACES_HEADERS") {
     Some(value) => {
       let specific = parse_headers(value)
       for key, header_value in specific {
