@@ -1609,8 +1609,11 @@ fn wire_response_headers(
     if lower_name == "transfer-encoding" {
       continue
     }
-    if lower_name == "content-length" &&
-      drop_response_content_length(request_method, status_code, value) {
+    if lower_name == "content-length" {
+      if drop_response_content_length(request_method, status_code, value) {
+        continue
+      }
+      out.set(key, normalize_content_length(value))
       continue
     }
     out.set(key, sanitize_wire_header_value(value))
@@ -1667,8 +1670,18 @@ pub async fn ServerCall::respond(
         // Drop an unusable value and let the transport add valid framing.
         // RFC 9110 also forbids the header on 1xx, 204, and successful
         // CONNECT responses, where it cannot describe a body.
-        if name.to_lower() == "content-length" &&
-          drop_response_content_length(self.request.meth, status_code, value) {
+        if name.to_lower() == "content-length" {
+          if drop_response_content_length(
+            self.request.meth,
+            status_code,
+            value,
+          ) {
+            continue
+          }
+          extra_headers.set(
+            @http.CaseInsensitiveString(name),
+            normalize_content_length(value),
+          )
           continue
         }
         extra_headers.set(@http.CaseInsensitiveString(name), value)

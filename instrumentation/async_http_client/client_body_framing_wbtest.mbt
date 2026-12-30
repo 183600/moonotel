@@ -83,15 +83,16 @@ test "wire_request_headers_ignores_a_content_length_that_overflows_int64" {
 }
 
 ///|
-test "wire_request_headers_accepts_trimmed_digit_content_length" {
-  for value in ["5", " 5 ", "05", "0"] {
+test "wire_request_headers_accepts_and_normalizes_digit_content_length" {
+  for pair in [("5", "5"), (" 5 ", "5"), ("05", "05"), ("0", "0")] {
+    let (value, expected) = pair
     let headers : @http.Headers = Map([
       (@http.CaseInsensitiveString("Content-Length"), value),
     ])
     let wire = wire_request_headers(headers, 3)
     assert_eq(
       wire.get(@http.CaseInsensitiveString("content-length")),
-      Some(value),
+      Some(expected),
     )
     assert_eq(wire.get(@http.CaseInsensitiveString("transfer-encoding")), None)
   }

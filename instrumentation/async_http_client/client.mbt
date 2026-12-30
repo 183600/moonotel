@@ -838,7 +838,7 @@ fn wire_request_headers(
       // would leave digits.
       if is_usable_content_length(value) {
         has_content_length = true
-        out.set(key, sanitize_wire_header_value(value))
+        out.set(key, normalize_content_length(value))
       }
       continue
     }
@@ -1068,7 +1068,12 @@ fn request_framing_headers(headers : @http.Headers) -> @http.Headers {
   match headers.get(@http.CaseInsensitiveString("content-length")) {
     Some(value) =>
       if is_usable_content_length(value) {
-        Map([(@http.CaseInsensitiveString("content-length"), value)])
+        Map([
+          (
+            @http.CaseInsensitiveString("content-length"),
+            normalize_content_length(value),
+          ),
+        ])
       } else {
         Map([], capacity=1)
       }

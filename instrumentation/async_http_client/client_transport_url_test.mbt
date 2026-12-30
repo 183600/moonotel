@@ -111,6 +111,32 @@ async test "client without a tracer honors a caller-supplied Content-Length" {
 }
 
 ///|
+async test "client without a tracer normalizes surrounding optional whitespace in content-length" {
+  @sdk.shutdown_global_tracer_provider()
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    let received_content_length : Ref[String?] = Ref(None)
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((request, body, conn) => {
+        let _ = body.read_all()
+        received_content_length.val = request.headers.get(
+          @http.CaseInsensitiveString("content-length"),
+        )
+        conn.send_response(200, "OK")
+      })
+    }
+    let url = "http://127.0.0.1:\{port}/untraced-ows-length"
+    let (response, body) = @async_http_client.post(url, "hello", headers={
+      "Content-Length": " \t5 ",
+    })
+    assert_eq(response.code, 200)
+    assert_eq(body.text(), "")
+    assert_eq(received_content_length.val, Some("5"))
+  }
+}
+
+///|
 async test "client sends a root target for a query-only URL with a fragment" {
   let (tracer, exporter) = test_tracer("client-transport-root-target")
   @async.with_task_group() <| group => {

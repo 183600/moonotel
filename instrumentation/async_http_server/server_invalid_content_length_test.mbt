@@ -36,6 +36,22 @@ async test "server drops a non-numeric response content-length" {
 }
 
 ///|
+async test "server normalizes surrounding optional whitespace in response content-length" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.addr.port()
+    group.spawn_bg(no_wait=true) <| () => {
+      @async_http_server.run_server_on(server, call => {
+        call.respond(200, body="hello", headers={ "Content-Length": " \t5 " })
+      })
+    }
+    let (response, body) = @http.get("http://127.0.0.1:\{port}/ows")
+    assert_eq(response.code, 200)
+    assert_eq(body.text(), "hello")
+  }
+}
+
+///|
 async test "server drops content-length on a 204 response" {
   @async.with_task_group() <| group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))

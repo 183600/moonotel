@@ -93,6 +93,11 @@ fn is_usable_content_length(value : String) -> Bool {
 }
 
 ///|
+fn normalize_content_length(value : String) -> String {
+  trim_header_ows(sanitize_wire_header_value(value)[:]).to_owned()
+}
+
+///|
 fn sanitize_utf16_surrogates(value : String) -> String {
   @text.sanitize_utf16_surrogates(value)
 }

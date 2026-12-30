@@ -52,15 +52,16 @@ test "wire_response_headers rejects content-length the transport rejects" {
 }
 
 ///|
-test "wire_response_headers accepts transport content-length grammar" {
-  for value in ["5", " 5 ", "05", "0"] {
+test "wire_response_headers accepts and normalizes content-length" {
+  for pair in [("5", "5"), (" 5 ", "5"), ("05", "05"), ("0", "0")] {
+    let (value, expected) = pair
     let headers : @http.Headers = Map([
       (@http.CaseInsensitiveString("Content-Length"), value),
     ])
     let wire = wire_response_headers(headers, @http.Get, 200, true)
     assert_eq(
       wire.get(@http.CaseInsensitiveString("content-length")),
-      Some(value),
+      Some(expected),
     )
     assert_eq(wire.get(@http.CaseInsensitiveString("transfer-encoding")), None)
   }
