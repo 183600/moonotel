@@ -1349,8 +1349,8 @@ pub fn ServerCall::set_route(self : ServerCall, route : String) -> Bool {
       // the span to `"METHOD "`. Surrounding OWS is not part of a route, so a
       // padded match is recorded in its normalized form. The return value still
       // reports whether tracing is enabled.
-      let route = route.trim().to_owned()
-      if route != "" {
+      if route.trim() != "" {
+        let route = trim_header_ows(route[:]).to_owned()
         span.set_attribute(@sdk.HTTP_ROUTE, @sdk.StringValue(route))
         span.update_name(http_method_name(self.request.meth) + " " + route)
       }
