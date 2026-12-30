@@ -683,6 +683,19 @@ fn export_timeout_failure(last_failure : String) -> @sdk.ExportResult {
   }
 }
 
+// Establish the overall export deadline. Encoding, compression, every request
+// attempt and every retry wait share this one budget.
+
+///|
+fn export_deadline(config : @otlp.OtlpHttpConfig) -> UInt64? {
+  let timeout = config.effective_timeout_millis()
+  if timeout > 0 {
+    Some(@env.now() + timeout.to_uint64())
+  } else {
+    None
+  }
+}
+
 // Delay before retry `attempt` (1-based) when the server did not send a
 // `Retry-After` header. The OTLP exporter specification requires an
 // exponential backoff with jitter, so the delay doubles from 100ms up to a 5s
@@ -838,19 +851,15 @@ async fn post_trace_request_with_headers(
   body : Bytes,
   headers : Map[@http.CaseInsensitiveString, String],
   max_response_size : Int32,
+  deadline : UInt64?,
 ) -> @sdk.ExportResult {
   let json = @otlp.is_json_protocol(config.protocol)
   let url = config.request_url()
   let max_retries = config.effective_max_retries()
-  let timeout = config.effective_timeout_millis()
   // The OTLP exporter timeout is one overall budget for the whole export: it
-  // covers every request attempt and every wait between retries and is never
-  // reset for a new attempt. A zero value explicitly means "no timeout".
-  let deadline : UInt64? = if timeout > 0 {
-    Some(@env.now() + timeout.to_uint64())
-  } else {
-    None
-  }
+  // covers encoding, compression, every request attempt and every wait
+  // between retries and is never reset for a new attempt. A zero value
+  // explicitly means "no timeout".
   let mut attempt = 0
   let mut last_failure = ""
   let mut retry_after : Int32? = None
@@ -1027,9 +1036,28 @@ async fn send_prepared_trace_body(
   gzip : Bool,
   headers : Map[@http.CaseInsensitiveString, String],
   max_response_size : Int32,
+  deadline : UInt64?,
 ) -> @sdk.ExportResult {
   let body = if gzip {
-    match gzip_body(body) {
+    // Compression is part of the export and shares the overall timeout
+    // budget, so it must not run past the configured deadline.
+    let compressed = match deadline {
+      Some(value) => {
+        let remaining = remaining_timeout_millis(value)
+        if remaining <= 0 {
+          return export_timeout_failure("")
+        }
+        // `gzip_body` catches ordinary compression errors, while task
+        // cancellation is not catchable and therefore still surfaces as a
+        // timeout here.
+        match @async.with_timeout_opt(remaining, () => gzip_body(body)) {
+          Some(result) => result
+          None => return export_timeout_failure("")
+        }
+      }
+      None => gzip_body(body)
+    }
+    match compressed {
       Some(payload) => payload
       None =>
         return @sdk.ExportFailure(
@@ -1039,7 +1067,9 @@ async fn send_prepared_trace_body(
   } else {
     body
   }
-  post_trace_request_with_headers(config, body, headers, max_response_size)
+  post_trace_request_with_headers(
+    config, body, headers, max_response_size, deadline,
+  )
 }
 
 // Normalize the optional request and response size limits. A non-positive
@@ -1073,6 +1103,9 @@ async fn export_prepared_trace_body(
   max_response_size : Int32,
   encode : () -> Bytes,
 ) -> @sdk.ExportResult {
+  // Start the overall budget before encoding so encoding time counts toward
+  // the export timeout.
+  let deadline = export_deadline(config)
   match prepare_trace_body(config, max_request_size, encode) {
     Rejected(result) => result
     NothingToSend => @sdk.ExportSuccess
@@ -1083,6 +1116,7 @@ async fn export_prepared_trace_body(
         gzip,
         request_headers(config, gzip),
         max_response_size,
+        deadline,
       )
   }
 }
@@ -1198,6 +1232,9 @@ pub async fn OtlpHttpAsyncExporter::export_batch(
     return @sdk.ExportSuccess
   }
   let config = self.config
+  // Start the overall budget before encoding so encoding time counts toward
+  // the export timeout.
+  let deadline = export_deadline(config)
   match
     prepare_trace_body(config, self.max_request_size, fn() {
       encode_trace_body(config, spans)
@@ -1211,6 +1248,7 @@ pub async fn OtlpHttpAsyncExporter::export_batch(
         gzip,
         self.headers,
         self.max_response_size,
+        deadline,
       )
   }
 }

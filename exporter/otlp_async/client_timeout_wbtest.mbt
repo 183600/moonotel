@@ -119,3 +119,28 @@ async test "overall timeout bounds the wait between retries" {
     assert_eq(requests.val, 1)
   }
 }
+
+///|
+test "export_deadline_is_absent_only_when_timeout_is_disabled" {
+  let disabled = @otlp.OtlpHttpConfig::new(timeout_millis=0)
+  assert_true(export_deadline(disabled) is None)
+  let enabled = @otlp.OtlpHttpConfig::new(timeout_millis=250)
+  match export_deadline(enabled) {
+    Some(deadline) => assert_true(deadline > @env.now())
+    None => fail("expected an export deadline")
+  }
+}
+
+///|
+async test "expired_deadline_skips_compression_before_sending" {
+  let config = @otlp.OtlpHttpConfig::new(
+    endpoint="http://127.0.0.1:1",
+    timeout_millis=100,
+  )
+  let headers : Map[@http.CaseInsensitiveString, String] = Map([])
+  match
+    send_prepared_trace_body(config, b"payload", true, headers, 1024, Some(0UL)) {
+    @sdk.ExportFailure(message) => assert_eq(message, "OTLP export timed out")
+    @sdk.ExportSuccess => fail("expected a timeout failure")
+  }
+}
