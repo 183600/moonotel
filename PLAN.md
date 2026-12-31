@@ -27,7 +27,7 @@
 | 修改 async OTLP 传输（gzip、重试、`Retry-After`） | `exporter/otlp_async/client.mbt` 及同目录测试 |
 | 修改 async setup、flush 或 spawn | `async_runtime/runtime.mbt`、`async_runtime/exporter.mbt` |
 | 修改 HTTP 埋点 | `instrumentation/async_http_client/`、`instrumentation/async_http_server/`、`instrumentation/http_header_capture/` |
-| 调整 HTTP 主机、URL 或 header 名称校验 | `internal/http_common/http_common.mbt`；各埋点包的 `shared_helpers.mbt` 保留私有兼容入口 |
+| 调整 HTTP 主机、URL 或 header 名称校验 | `internal/http_common/http_common.mbt`；需要兼容入口的埋点包在 `shared_helpers.mbt` 保留私有包装 |
 | 调整 lossy UTF-8 编码或 UTF-16 surrogate 清理 | `internal/text/text.mbt` |
 | 更新用户文档或维护说明 | `README.md`、`PLAN.md`、`sdk/readme_usage_test.mbt`、`readme_documented_usage_test.mbt` |
 
@@ -671,8 +671,8 @@ CI 同时运行默认与 native 目标，确保 async 埋点和 exporter 不只�
 
 - 公开类型、函数或默认值变化：更新 README 对应章节与本文档第 5、6 节。
 - 环境变量变化：更新 README 的配置表和本文档 6.2。
-- 目标支持变化：更新 README 的 Packages 表，并同步相关 `moon.pkg` 的
-  `supported_targets`；本文档第 2、3 节只描述职责与目录，不重复目标矩阵。
+- 目标支持变化：更新 README 的 Packages 表，同步相关 `moon.pkg` 的
+  `supported_targets`，并更新本文档第 2 节的目标矩阵与依赖方向。
 - 新增、删除或移动包/源文件：同步本文档第 2 节分层表与第 3 节目录树。
 - 用户可见示例变化：同步 `sdk/readme_usage_test.mbt`、
   `readme_documented_usage_test.mbt` 或新增可编译测试；关键示例（尤其是
@@ -697,8 +697,8 @@ CI 同时运行默认与 native 目标，确保 async 埋点和 exporter 不只�
   后端不支持这些包。
 - 临时脚本和探针写到 `/tmp`，不要提交带 `zz_`、`tmp_`、`scratch`、`dbg` 或
   `probe` 前缀的文件。
-- 把私有辅助函数迁移到 `internal/*` 共享包时，在原子包保留同名、同签名的
-  薄 wrapper，避免现有 `*_wbtest.mbt` 和同包调用方失效。
+- 把私有辅助函数迁移到 `internal/*` 共享包时，如原子包仍有测试或同包调用方
+  依赖旧入口，保留同名、同签名的薄 wrapper，避免现有 `*_wbtest.mbt` 失效。
 
 ## 9. 里程碑
 

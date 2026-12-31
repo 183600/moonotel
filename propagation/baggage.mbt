@@ -346,14 +346,6 @@ fn upper_hex_byte(value : Int32) -> Byte {
   }
 }
 
-// Encode a string view as UTF-8, replacing unpaired UTF-16 surrogates with
-// U+FFFD so that invalid strings cannot abort percent-encoding.
-
-///|
-fn encode_utf8_lossy(value : StringView) -> Bytes {
-  @text.encode_utf8_lossy(value)
-}
-
 // Write the percent-encoded form of `value` into the UTF-16LE byte buffer
 // `out` starting at character position `start`; each written character occupies
 // one code unit with a zero high byte. Returns the position after the last
@@ -371,7 +363,7 @@ fn write_percent_encode_to(
   while i < len {
     let code = value.unsafe_get(i).to_int()
     if code >= 0x80 {
-      for byte in encode_utf8_lossy(value[i:]) {
+      for byte in @text.encode_utf8_lossy(value[i:]) {
         let b = byte.to_int() & 0xFF
         if is_baggage_value_char(b) {
           out.unsafe_set(pos * 2, b.to_byte())
@@ -455,7 +447,7 @@ pub fn percent_encoded_length(value : String) -> Int32 {
   while i < len {
     let code = value.unsafe_get(i).to_int()
     if code >= 0x80 {
-      for byte in encode_utf8_lossy(value[i:]) {
+      for byte in @text.encode_utf8_lossy(value[i:]) {
         if is_baggage_value_char(byte.to_int() & 0xFF) {
           total = total + 1
         } else {

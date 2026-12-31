@@ -7,6 +7,16 @@
 // beyond 65535 returns -1.
 
 ///|
+fn is_digit_code(code : Int32) -> Bool {
+  code >= 0x30 && code <= 0x39
+}
+
+///|
+fn is_alpha_code(code : Int32) -> Bool {
+  (code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A)
+}
+
+///|
 pub fn parse_port(text : StringView) -> Int32 {
   let len = text.length()
   if len == 0 {
@@ -16,7 +26,7 @@ pub fn parse_port(text : StringView) -> Int32 {
   let mut i = 0
   while i < len {
     let code = text.unsafe_get(i).to_int()
-    if code < 0x30 || code > 0x39 {
+    if !is_digit_code(code) {
       return -1
     }
     let digit = code - 0x30
@@ -31,7 +41,7 @@ pub fn parse_port(text : StringView) -> Int32 {
 
 ///|
 pub fn is_hex_code(code : Int32) -> Bool {
-  (code >= 0x30 && code <= 0x39) ||
+  is_digit_code(code) ||
   (code >= 0x41 && code <= 0x46) ||
   (code >= 0x61 && code <= 0x66)
 }
@@ -84,7 +94,7 @@ pub fn is_ipv4_octet(text : StringView) -> Bool {
   let mut i = 0
   while i < len {
     let code = text.unsafe_get(i).to_int()
-    if code < 0x30 || code > 0x39 {
+    if !is_digit_code(code) {
       return false
     }
     value = value * 10 + (code - 0x30)
@@ -166,9 +176,8 @@ pub fn is_valid_ipv6_zone(zone : StringView) -> Bool {
   let mut i = 0
   while i < len {
     let code = zone.unsafe_get(i).to_int()
-    if (code >= 0x30 && code <= 0x39) ||
-      (code >= 0x41 && code <= 0x5A) ||
-      (code >= 0x61 && code <= 0x7A) ||
+    if is_digit_code(code) ||
+      is_alpha_code(code) ||
       code == 0x2D ||
       code == 0x2E ||
       code == 0x5F ||
@@ -190,9 +199,8 @@ pub fn is_valid_ipv6_zone(zone : StringView) -> Bool {
 
 ///|
 pub fn is_ipvfuture_char(code : Int32) -> Bool {
-  (code >= 0x30 && code <= 0x39) ||
-  (code >= 0x41 && code <= 0x5A) ||
-  (code >= 0x61 && code <= 0x7A) ||
+  is_digit_code(code) ||
+  is_alpha_code(code) ||
   code == 0x2D ||
   code == 0x2E ||
   code == 0x5F ||
@@ -313,9 +321,8 @@ pub fn trim_header_ows(value : StringView) -> StringView {
 
 ///|
 pub fn is_http_token_code(code : Int32) -> Bool {
-  (code >= 0x30 && code <= 0x39) ||
-  (code >= 0x41 && code <= 0x5A) ||
-  (code >= 0x61 && code <= 0x7A) ||
+  is_digit_code(code) ||
+  is_alpha_code(code) ||
   code == 0x21 ||
   (code >= 0x23 && code <= 0x27) ||
   code == 0x2A ||
@@ -387,7 +394,7 @@ pub fn is_usable_content_length(value : String) -> Bool {
   let mut i = 0
   while i < len {
     let code = value.unsafe_get(i).to_int()
-    if code < 0x30 || code > 0x39 {
+    if !is_digit_code(code) {
       return false
     }
     i = i + 1

@@ -1,6 +1,7 @@
 import {
   "moonbitlang/async/http",
   "moonbitlang/core/env",
+  "183600/moonotel/internal/http_common",
   "183600/moonotel/sdk",
 }
 

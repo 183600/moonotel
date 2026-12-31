@@ -7,6 +7,15 @@
 // not a useful queue or batch size, so it selects the default.
 
 ///|
+fn positive_or_one(value : Int32) -> Int32 {
+  if value < 1 {
+    1
+  } else {
+    value
+  }
+}
+
+///|
 fn env_positive_int(name : String, default : Int32) -> Int32 {
   let parsed = env_non_negative_int(name, default)
   if parsed < 1 {
@@ -36,23 +45,19 @@ pub fn BatchConfig::new(
   max_export_batch_size? : Int32,
   flush_interval_millis? : Int32,
 ) -> BatchConfig {
-  let requested_queue = max_queue_size.unwrap_or(2048)
-  let queue_size = if requested_queue < 1 { 1 } else { requested_queue }
-  let requested_batch = max_export_batch_size.unwrap_or(512)
-  let batch_size = if requested_batch < 1 { 1 } else { requested_batch }
+  let queue_size = positive_or_one(max_queue_size.unwrap_or(2048))
+  let batch_size = positive_or_one(max_export_batch_size.unwrap_or(512))
+  let capped_batch_size = if batch_size > queue_size {
+    queue_size
+  } else {
+    batch_size
+  }
   let interval = flush_interval_millis.unwrap_or(5000)
+  let flush_interval = if interval < 0 { 0 } else { interval }
   {
     max_queue_size: queue_size,
-    max_export_batch_size: if batch_size > queue_size {
-      queue_size
-    } else {
-      batch_size
-    },
-    flush_interval_millis: if interval < 0 {
-      0
-    } else {
-      interval
-    },
+    max_export_batch_size: capped_batch_size,
+    flush_interval_millis: flush_interval,
   }
 }
 

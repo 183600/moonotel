@@ -49,31 +49,16 @@ fn hex_digit_value(c : Char) -> Int32 {
   }
 }
 
-// Whether a string view contains an unpaired UTF-16 surrogate.
-
-///|
-fn has_unpaired_surrogate(value : StringView) -> Bool {
-  @text.has_unpaired_surrogate(value)
-}
-
-// Encode a string view as UTF-8, replacing unpaired UTF-16 surrogates with
-// U+FFFD so that invalid strings cannot abort percent-decoding.
-
-///|
-fn encode_utf8_lossy(value : StringView) -> Bytes {
-  @text.encode_utf8_lossy(value)
-}
-
 // Decode the `%XX` sequences used by `OTEL_RESOURCE_ATTRIBUTES` values.
 // Invalid sequences are kept verbatim.
 
 ///|
 fn decode_percent(value : StringView) -> String {
   if value.find("%") is None {
-    if !has_unpaired_surrogate(value) {
+    if !@text.has_unpaired_surrogate(value) {
       return value.to_owned()
     }
-    return @utf8.decode_lossy(encode_utf8_lossy(value).exact_view())
+    return @utf8.decode_lossy(@text.encode_utf8_lossy(value).exact_view())
   }
   let len = value.length()
   let bytes : Array[Byte] = Array(capacity=len)
@@ -105,7 +90,10 @@ fn decode_percent(value : StringView) -> String {
         }
         j = j + 1
       }
-      for byte in encode_utf8_lossy(value.clamped_view(start=run_start, end=j)) {
+      for
+        byte in @text.encode_utf8_lossy(
+          value.clamped_view(start=run_start, end=j),
+        ) {
         bytes.push(byte)
       }
       i = j

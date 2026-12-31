@@ -167,32 +167,6 @@ pub fn HeaderCapture::sanitizes(self : HeaderCapture, name : String) -> Bool {
   header_name_selected(self.sanitize_all, self.sanitize_names, name)
 }
 
-// Trim HTTP optional whitespace (SP / HTAB) from both ends of a header value.
-// Header values in span attributes follow the semantic conventions and omit
-// the surrounding OWS.
-
-///|
-fn trim_header_ows(value : StringView) -> StringView {
-  let len = value.length()
-  let mut start = 0
-  while start < len {
-    let code = value.unsafe_get(start).to_int()
-    if code != 0x20 && code != 0x09 {
-      break
-    }
-    start = start + 1
-  }
-  let mut end = len
-  while end > start {
-    let code = value.unsafe_get(end - 1).to_int()
-    if code != 0x20 && code != 0x09 {
-      break
-    }
-    end = end - 1
-  }
-  value.clamped_view(start~, end~)
-}
-
 ///|
 fn captured_header_value(
   capture : HeaderCapture,
@@ -202,7 +176,7 @@ fn captured_header_value(
   if capture.sanitizes(name) {
     @sdk.StringArrayValue(["[REDACTED]"])
   } else {
-    @sdk.StringArrayValue([trim_header_ows(value[:]).to_owned()])
+    @sdk.StringArrayValue([@http_common.trim_header_ows(value[:]).to_owned()])
   }
 }
 

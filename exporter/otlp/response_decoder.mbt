@@ -20,6 +20,13 @@ fn malformed_response() -> @sdk.ExportResult {
   @sdk.ExportFailure("malformed OTLP response body")
 }
 
+// Protobuf field numbers are 1-based and must fit in 29 bits.
+
+///|
+fn is_valid_field_number(field_number : UInt64) -> Bool {
+  field_number != 0UL && field_number <= 536870911UL
+}
+
 // Report a `partial_success` response as an export failure. A partial success
 // is not retryable, but it is not a full success either: some spans were
 // rejected by the collector, so the caller must see the failure. The optional
@@ -103,8 +110,7 @@ pub fn decode_export_response(
     }
     pos = after_tag
     let field_number = tag >> 3
-    // Protobuf field numbers are 1-based and must fit in 29 bits.
-    if field_number == 0UL || field_number > 536870911UL {
+    if !is_valid_field_number(field_number) {
       return malformed_response()
     }
     let field = field_number.to_int()
@@ -130,8 +136,7 @@ pub fn decode_export_response(
           }
           inner = inner_after
           let inner_field_number = inner_tag >> 3
-          // Protobuf field numbers are 1-based and must fit in 29 bits.
-          if inner_field_number == 0UL || inner_field_number > 536870911UL {
+          if !is_valid_field_number(inner_field_number) {
             return malformed_response()
           }
           let inner_field = inner_field_number.to_int()

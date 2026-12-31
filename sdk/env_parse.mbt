@@ -3,6 +3,11 @@
 // for hexadecimal, octal, binary and digit separators must not leak through.
 
 ///|
+fn is_ascii_digit(code : Int32) -> Bool {
+  code >= 0x30 && code <= 0x39
+}
+
+///|
 fn parse_decimal_int(value : StringView) -> Int32? {
   let len = value.length()
   if len == 0 {
@@ -12,7 +17,7 @@ fn parse_decimal_int(value : StringView) -> Int32? {
   let mut i = 0
   while i < len {
     let code = value.unsafe_get(i).to_int()
-    if code < 0x30 || code > 0x39 {
+    if !is_ascii_digit(code) {
       return None
     }
     let digit = code - 0x30
@@ -76,7 +81,7 @@ fn is_decimal_float(value : StringView) -> Bool {
   let mut digits = 0
   while i < len {
     let code = value.unsafe_get(i).to_int()
-    if code < 0x30 || code > 0x39 {
+    if !is_ascii_digit(code) {
       break
     }
     digits = digits + 1
@@ -86,7 +91,7 @@ fn is_decimal_float(value : StringView) -> Bool {
     i = i + 1
     while i < len {
       let code = value.unsafe_get(i).to_int()
-      if code < 0x30 || code > 0x39 {
+      if !is_ascii_digit(code) {
         break
       }
       digits = digits + 1
@@ -111,7 +116,7 @@ fn is_decimal_float(value : StringView) -> Bool {
     let mut exponent_digits = 0
     while i < len {
       let code = value.unsafe_get(i).to_int()
-      if code < 0x30 || code > 0x39 {
+      if !is_ascii_digit(code) {
         return false
       }
       exponent_digits = exponent_digits + 1

@@ -11,9 +11,21 @@ priv struct ProtoWriter {
 }
 
 ///|
+fn normalized_capacity(size_hint : Int32) -> Int32 {
+  if size_hint < 1 {
+    1
+  } else {
+    size_hint
+  }
+}
+
+///|
 fn ProtoWriter::with_capacity(size_hint : Int32) -> ProtoWriter {
-  let capacity = if size_hint < 1 { 1 } else { size_hint }
-  { buf: FixedArray::make(capacity, b'\x00'), len: 0, scratch: [], }
+  {
+    buf: FixedArray::make(normalized_capacity(size_hint), b'\x00'),
+    len: 0,
+    scratch: [],
+  }
 }
 
 // Root writers used by `encode_trace_request`. Writers are taken from a
@@ -45,14 +57,7 @@ fn take_root_writer(size_hint : Int32) -> ProtoWriter {
     Some(writer) => {
       writer.len = 0
       if writer.buf.length() > MAX_ROOT_BUFFER_BYTES {
-        writer.buf = FixedArray::make(
-          if size_hint < 1 {
-            1
-          } else {
-            size_hint
-          },
-          b'\x00',
-        )
+        writer.buf = FixedArray::make(normalized_capacity(size_hint), b'\x00')
       }
       writer
     }

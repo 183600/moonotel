@@ -57,7 +57,13 @@ platform-specific packages listed under [Packages](#packages).
 
 All paths share the same trace API, context, propagators, samplers and exporter
 configuration. They differ only in who owns the provider, who drives batching,
-and whether network I/O happens synchronously or in a background task.
+and whether network I/O happens synchronously or in a background task. Start
+with facade setup for a typical application; choose direct SDK wiring when a
+test or library needs full control over processors and exporters, the async
+runtime when a long-lived process should export from a background task, and the
+HTTP helpers when spans should track `moonbitlang/async/http` requests. You can
+pass the same provider to the HTTP helpers and build other spans with its
+tracers.
 
 ## Quick start
 
