@@ -303,6 +303,7 @@ pub struct Sampler {
   sample_result : (SamplingParameters) -> SamplingResult
   on_shutdown : @ref.Ref[() -> Unit]
   shutdown_called : @ref.Ref[Bool]
+  // private fields
 }
 pub fn Sampler::always_off() -> Self
 pub fn Sampler::always_on() -> Self

@@ -172,6 +172,7 @@ pub struct Sampler {
   sample_result : (SamplingParameters) -> SamplingResult
   on_shutdown : Ref[() -> Unit]
   shutdown_called : Ref[Bool]
+  priv shutdown_for : (SamplingParameters) -> Bool
 }
 
 // Build a sampler from a description and a sampling function. The function is
@@ -198,11 +199,13 @@ pub fn Sampler::new_result(
   description : String,
   sample : (SamplingParameters) -> SamplingResult,
 ) -> Sampler {
+  let shutdown_called = Ref(false)
   {
     description,
     sample_result: sample,
     on_shutdown: Ref(fn() {  }),
-    shutdown_called: Ref(false),
+    shutdown_called,
+    shutdown_for: fn(_parameters) { shutdown_called.val },
   }
 }
 
@@ -276,20 +279,27 @@ pub fn Sampler::record_only() -> Sampler {
 
 ///|
 pub fn Sampler::always_record(root : Sampler) -> Sampler {
-  Sampler::new_result("AlwaysRecord{" + root.description() + "}", fn(
-    parameters,
-  ) {
-    if root.shutdown_called.val {
-      sampling_result(sampling_decision_drop())
-    } else {
-      let result = root.should_sample_result_parameters(parameters)
-      if !result.decision.is_recorded && !result.decision.is_sampled {
-        { ..result, decision: sampling_decision_record_only(), }
+  let shutdown_called = Ref(false)
+  {
+    description: "AlwaysRecord{" + root.description() + "}",
+    sample_result: fn(parameters) {
+      if shutdown_called.val || (root.shutdown_for)(parameters) {
+        sampling_result(sampling_decision_drop())
       } else {
-        result
+        let result = root.should_sample_result_parameters(parameters)
+        if !result.decision.is_recorded && !result.decision.is_sampled {
+          { ..result, decision: sampling_decision_record_only(), }
+        } else {
+          result
+        }
       }
-    }
-  }).with_shutdown(fn() { root.shutdown() })
+    },
+    on_shutdown: Ref(fn() { root.shutdown() }),
+    shutdown_called,
+    shutdown_for: fn(parameters) {
+      shutdown_called.val || (root.shutdown_for)(parameters)
+    },
+  }
 }
 
 // Sample a deterministic fraction of traces based on the trace ID.
@@ -359,38 +369,80 @@ pub fn Sampler::parent_based(
     ",localParentNotSampled:" +
     local_not_sampled.description() +
     "}"
-  Sampler::new_result(description, fn(parameters) {
-    match parameters.parent {
-      Some(ctx) =>
-        if has_live_valid_ids(ctx) {
-          let sampled = (ctx.trace_flags() & 1) != 0
-          let delegate = if ctx.is_remote() {
-            if sampled {
-              remote_sampled
-            } else {
-              remote_not_sampled
-            }
-          } else if sampled {
-            local_sampled
-          } else {
-            local_not_sampled
-          }
-          delegate.should_sample_result_parameters({
-            ..parameters,
-            parent: Some(ctx),
-          })
-        } else {
-          root.should_sample_result_parameters({ ..parameters, parent: None, })
-        }
-      None => root.should_sample_result_parameters(parameters)
-    }
-  }).with_shutdown(fn() {
+  let shutdown_called = Ref(false)
+  let on_shutdown = Ref(fn() {
     root.shutdown()
     remote_sampled.shutdown()
     remote_not_sampled.shutdown()
     local_sampled.shutdown()
     local_not_sampled.shutdown()
   })
+  let shutdown_for : (SamplingParameters) -> Bool = fn(parameters) {
+    if shutdown_called.val {
+      true
+    } else {
+      match parameters.parent {
+        Some(ctx) =>
+          if has_live_valid_ids(ctx) {
+            let sampled = (ctx.trace_flags() & 1) != 0
+            let delegate = if ctx.is_remote() {
+              if sampled {
+                remote_sampled
+              } else {
+                remote_not_sampled
+              }
+            } else if sampled {
+              local_sampled
+            } else {
+              local_not_sampled
+            }
+            (delegate.shutdown_for)({ ..parameters, parent: Some(ctx), })
+          } else {
+            (root.shutdown_for)({ ..parameters, parent: None, })
+          }
+        None => (root.shutdown_for)(parameters)
+      }
+    }
+  }
+  {
+    description,
+    sample_result: fn(parameters) {
+      if shutdown_for(parameters) {
+        sampling_result(sampling_decision_drop())
+      } else {
+        match parameters.parent {
+          Some(ctx) =>
+            if has_live_valid_ids(ctx) {
+              let sampled = (ctx.trace_flags() & 1) != 0
+              let delegate = if ctx.is_remote() {
+                if sampled {
+                  remote_sampled
+                } else {
+                  remote_not_sampled
+                }
+              } else if sampled {
+                local_sampled
+              } else {
+                local_not_sampled
+              }
+              delegate.should_sample_result_parameters({
+                ..parameters,
+                parent: Some(ctx),
+              })
+            } else {
+              root.should_sample_result_parameters({
+                ..parameters,
+                parent: None,
+              })
+            }
+          None => root.should_sample_result_parameters(parameters)
+        }
+      }
+    },
+    on_shutdown,
+    shutdown_called,
+    shutdown_for,
+  }
 }
 
 // Run the sampler with the full set of sampling parameters and return the
@@ -401,7 +453,7 @@ pub fn Sampler::should_sample_result_parameters(
   self : Sampler,
   parameters : SamplingParameters,
 ) -> SamplingResult {
-  if self.shutdown_called.val {
+  if self.shutdown_called.val || (self.shutdown_for)(parameters) {
     sampling_result(sampling_decision_drop())
   } else {
     (self.sample_result)(parameters)

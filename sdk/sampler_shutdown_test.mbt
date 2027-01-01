@@ -163,3 +163,34 @@ test "with_shutdown on a composite keeps delegate forwarding" {
   assert_eq(record_calls.val, 1)
   assert_eq(record_root_calls.val, 1)
 }
+
+///|
+test "nested decorators drop after a downstream sampler shuts down" {
+  let root_calls = Ref(0)
+  let root = counting_sampler(root_calls)
+  let nested = @sdk.Sampler::always_record(@sdk.Sampler::always_record(root))
+  assert_true(nested.should_sample(None, Array::make(16, 1)).is_sampled)
+  root.shutdown()
+  let after_root = nested.should_sample(None, Array::make(16, 1))
+  assert_false(after_root.is_recorded)
+  assert_false(after_root.is_sampled)
+
+  let delegate = counting_sampler(Ref(0))
+  let wrapped = @sdk.Sampler::always_record(
+    @sdk.Sampler::parent_based(
+      @sdk.Sampler::always_on(),
+      local_parent_sampled=delegate,
+    ),
+  )
+  let trace_id = Array::make(16, 1)
+  let parent = @api.span_context(
+    trace_id,
+    Array::make(8, 2),
+    @api.TRACE_FLAGS_SAMPLED,
+  )
+  assert_true(wrapped.should_sample(Some(parent), trace_id).is_sampled)
+  delegate.shutdown()
+  let after_delegate = wrapped.should_sample(Some(parent), trace_id)
+  assert_false(after_delegate.is_recorded)
+  assert_false(after_delegate.is_sampled)
+}
