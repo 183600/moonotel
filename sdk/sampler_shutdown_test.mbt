@@ -165,6 +165,20 @@ test "with_shutdown on a composite keeps delegate forwarding" {
 }
 
 ///|
+test "a decorator drops after its composite delegate shuts down directly" {
+  let parent_based = @sdk.Sampler::parent_based(@sdk.Sampler::always_on())
+  let sampler = @sdk.Sampler::always_record(parent_based)
+  let trace_id = Array::make(16, 1)
+  let before = sampler.should_sample(None, trace_id)
+  assert_true(before.is_recorded)
+  assert_true(before.is_sampled)
+  parent_based.shutdown()
+  let after = sampler.should_sample(None, trace_id)
+  assert_false(after.is_recorded)
+  assert_false(after.is_sampled)
+}
+
+///|
 test "nested decorators drop after a downstream sampler shuts down" {
   let root_calls = Ref(0)
   let root = counting_sampler(root_calls)
