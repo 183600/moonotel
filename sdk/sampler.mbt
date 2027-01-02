@@ -173,6 +173,7 @@ pub struct Sampler {
   on_shutdown : Ref[() -> Unit]
   shutdown_called : Ref[Bool]
   priv shutdown_for : (SamplingParameters) -> Bool
+  priv is_shutdown : () -> Bool
 }
 
 // Build a sampler from a description and a sampling function. The function is
@@ -206,6 +207,7 @@ pub fn Sampler::new_result(
     on_shutdown: Ref(fn() {  }),
     shutdown_called,
     shutdown_for: fn(_parameters) { shutdown_called.val },
+    is_shutdown: fn() { shutdown_called.val },
   }
 }
 
@@ -220,7 +222,7 @@ pub fn Sampler::with_shutdown(
   self : Sampler,
   on_shutdown : () -> Unit,
 ) -> Sampler {
-  if self.shutdown_called.val {
+  if (self.is_shutdown)() {
     on_shutdown()
   } else {
     let previous = self.on_shutdown.val
@@ -305,6 +307,7 @@ pub fn Sampler::always_record(root : Sampler) -> Sampler {
     shutdown_for: fn(parameters) {
       shutdown_called.val || (root.shutdown_for)(parameters)
     },
+    is_shutdown: fn() { shutdown_called.val || (root.is_shutdown)() },
   }
 }
 
@@ -448,6 +451,7 @@ pub fn Sampler::parent_based(
     on_shutdown,
     shutdown_called,
     shutdown_for,
+    is_shutdown: fn() { shutdown_called.val },
   }
 }
 

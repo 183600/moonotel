@@ -35,6 +35,39 @@ test "with_shutdown after shutdown runs the callback immediately once" {
 }
 
 ///|
+test "with_shutdown after a decorator is disabled runs the callback immediately" {
+  let root = @sdk.Sampler::always_on()
+  let decorated = @sdk.Sampler::always_record(root)
+  root.shutdown()
+  let calls = Ref(0)
+  let _ = decorated.with_shutdown(fn() { calls.val = calls.val + 1 })
+  assert_eq(calls.val, 1)
+  decorated.shutdown()
+  assert_eq(calls.val, 1)
+
+  let composite = @sdk.Sampler::parent_based(@sdk.Sampler::always_on())
+  let nested = @sdk.Sampler::always_record(
+    @sdk.Sampler::always_record(composite),
+  )
+  composite.shutdown()
+  let nested_calls = Ref(0)
+  let _ = nested.with_shutdown(fn() { nested_calls.val = nested_calls.val + 1 })
+  assert_eq(nested_calls.val, 1)
+}
+
+///|
+test "parent_based with only its root shut down still accepts late callbacks" {
+  let root = @sdk.Sampler::always_on()
+  let sampler = @sdk.Sampler::parent_based(root)
+  root.shutdown()
+  let calls = Ref(0)
+  let _ = sampler.with_shutdown(fn() { calls.val = calls.val + 1 })
+  assert_eq(calls.val, 0)
+  sampler.shutdown()
+  assert_eq(calls.val, 1)
+}
+
+///|
 test "with_shutdown callbacks on sibling copies all run once" {
   let first = Ref(0)
   let second = Ref(0)
