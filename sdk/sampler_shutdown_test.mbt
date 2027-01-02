@@ -24,6 +24,17 @@ test "with_shutdown callback runs when a base sampler shuts down" {
 }
 
 ///|
+test "with_shutdown after shutdown runs the callback immediately once" {
+  let calls = Ref(0)
+  let sampler = @sdk.Sampler::always_on()
+  sampler.shutdown()
+  let _ = sampler.with_shutdown(fn() { calls.val = calls.val + 1 })
+  assert_eq(calls.val, 1)
+  sampler.shutdown()
+  assert_eq(calls.val, 1)
+}
+
+///|
 test "with_shutdown callbacks on sibling copies all run once" {
   let first = Ref(0)
   let second = Ref(0)

@@ -211,17 +211,23 @@ pub fn Sampler::new_result(
 
 // Attach a shutdown callback to a sampler. The callback runs at most once when
 // `Sampler::shutdown` or the owning `TracerProviderSdk::shutdown` is called.
-// Composite samplers forward the call to their delegates.
+// If the sampler has already shut down, the callback runs immediately so late
+// registrations can still release their resources. Composite samplers forward
+// the call to their delegates.
 
 ///|
 pub fn Sampler::with_shutdown(
   self : Sampler,
   on_shutdown : () -> Unit,
 ) -> Sampler {
-  let previous = self.on_shutdown.val
-  self.on_shutdown.val = fn() {
-    previous()
+  if self.shutdown_called.val {
     on_shutdown()
+  } else {
+    let previous = self.on_shutdown.val
+    self.on_shutdown.val = fn() {
+      previous()
+      on_shutdown()
+    }
   }
   self
 }
